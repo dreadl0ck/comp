@@ -36,13 +36,14 @@ vi.mock('@trycompai/design-system', () => ({
       {children}
     </button>
   ),
-  Checkbox: ({ checked, disabled, onCheckedChange }: any) => (
+  Checkbox: ({ checked, disabled, onCheckedChange, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { onCheckedChange: (checked: boolean) => void }) => (
     <input
       type="checkbox"
       checked={checked}
       disabled={disabled}
       onChange={(e: any) => onCheckedChange(e.target.checked)}
       data-testid="notification-checkbox"
+      {...props}
     />
   ),
   HStack: ({ children }: any) => <div>{children}</div>,
@@ -54,9 +55,9 @@ vi.mock('@trycompai/design-system', () => ({
       {children}
     </div>
   ),
-  Table: ({ children }: any) => <table>{children}</table>,
+  Table: ({ children, variant: _variant, ...props }: React.TableHTMLAttributes<HTMLTableElement> & { variant?: string }) => <table {...props}>{children}</table>,
   TableBody: ({ children }: any) => <tbody>{children}</tbody>,
-  TableCell: ({ children }: any) => <td>{children}</td>,
+  TableCell: (props: React.TdHTMLAttributes<HTMLTableCellElement>) => <td {...props} />,
   TableHead: ({ children }: any) => <th>{children}</th>,
   TableHeader: ({ children }: any) => <thead>{children}</thead>,
   TableRow: ({ children }: any) => <tr>{children}</tr>,
@@ -153,5 +154,9 @@ describe('RoleNotificationSettings permission gating', () => {
 
     expect(screen.getByText('Admin')).toBeInTheDocument();
     expect(screen.getByText('Employee')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Role notification settings' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Admin' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Admin: Task Reminders' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Employee: Task Reminders' })).not.toBeChecked();
   });
 });

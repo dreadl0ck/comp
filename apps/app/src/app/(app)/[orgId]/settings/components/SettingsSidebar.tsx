@@ -1,6 +1,6 @@
 'use client';
 
-import { AppShellNav, AppShellNavItem } from '@trycompai/design-system';
+import { AppShellNav } from '@trycompai/design-system';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -47,18 +47,27 @@ export function SettingsSidebar({ orgId, showBrowserTab, showBillingTab }: Setti
     if (path === `/${orgId}/settings`) {
       return pathname === path;
     }
-    return pathname.startsWith(`${path}`);
+    return pathname === path || pathname.startsWith(`${path}/`);
   };
 
   const visibleItems = items.filter((item) => !item.hidden);
 
   return (
-    <AppShellNav>
-      {visibleItems.map((item) => (
-        <Link key={item.id} href={item.path}>
-          <AppShellNavItem isActive={isPathActive(item.path)}>{item.label}</AppShellNavItem>
-        </Link>
-      ))}
+    <AppShellNav aria-label="Settings navigation">
+      {visibleItems.map((item) => {
+        const active = isPathActive(item.path);
+        return (
+          <Link
+            key={item.id}
+            href={item.path}
+            aria-current={active ? (pathname === item.path ? 'page' : 'location') : undefined}
+            data-active={active}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${active ? 'bg-muted text-foreground font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
     </AppShellNav>
   );
 }

@@ -7,8 +7,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@trycompai/design-system', () => ({
-  AppShellNav: ({ children }: { children: React.ReactNode }) => <nav>{children}</nav>,
-  AppShellNavItem: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  AppShellNav: (props: React.ComponentProps<'nav'>) => <nav {...props} />,
 }));
 
 describe('SettingsSidebar', () => {
@@ -17,6 +16,10 @@ describe('SettingsSidebar', () => {
 
     const links = screen.getAllByRole('link').map((link) => link.textContent);
     expect(links.slice(0, 3)).toEqual(['General', 'Billing', 'Context']);
+    expect(screen.getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Context' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('navigation', { name: 'Settings navigation' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('hides Billing when the billing tab is disabled', () => {

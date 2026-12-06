@@ -68,12 +68,12 @@ export function RoleNotificationSettings({ initialSettings }: Props) {
         </Button>
       }
     >
-      <Table variant="bordered">
+      <Table variant="bordered" aria-label="Role notification settings">
         <TableHeader>
           <TableRow>
-            <TableHead>Role</TableHead>
+            <TableHead scope="col">Role</TableHead>
             {NOTIFICATION_TYPES.map((type) => (
-              <TableHead key={type.key} title={type.description}>
+              <TableHead key={type.key} scope="col" title={type.description}>
                 <div className="text-center">{type.label}</div>
               </TableHead>
             ))}
@@ -82,7 +82,7 @@ export function RoleNotificationSettings({ initialSettings }: Props) {
         <TableBody>
           {settings.map((config, roleIndex) => (
             <TableRow key={config.role}>
-              <TableCell>
+              <TableCell role="rowheader">
                 <Text size="sm" weight="medium">
                   {config.label}
                 </Text>
@@ -96,6 +96,8 @@ export function RoleNotificationSettings({ initialSettings }: Props) {
                 <TableCell key={type.key}>
                   <HStack justify="center">
                     <Checkbox
+                      aria-label={`${config.label}: ${type.label}`}
+                      aria-description={type.description}
                       checked={config.notifications[type.key]}
                       disabled={!canUpdate}
                       onCheckedChange={(checked) =>
