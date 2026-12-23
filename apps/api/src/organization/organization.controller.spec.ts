@@ -3,7 +3,7 @@ jest.mock('@db', () => ({
 }));
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { OrganizationController } from './organization.controller';
 import { OrganizationService } from './organization.service';
 import { ApiKeyService } from '../auth/api-key.service';
@@ -48,7 +48,7 @@ describe('OrganizationController', () => {
   };
 
   const mockApiKeyService = {
-    getAvailableScopes: jest.fn(),
+    getGrantableScopes: jest.fn(),
     create: jest.fn(),
     revoke: jest.fn(),
   };
@@ -191,6 +191,65 @@ describe('OrganizationController', () => {
     });
   });
 
+  describe('transferOwnership', () => {
+    beforeEach(() => {
+      mockOrganizationService.transferOwnership.mockResolvedValue({
+        success: true,
+      });
+    });
+
+    it('takes the current owner from the session', async () => {
+      const result = await controller.transferOwnership(
+        'org_123',
+        sessionAuthContext,
+        { newOwnerId: 'mem_new' },
+      );
+
+      expect(mockOrganizationService.transferOwnership).toHaveBeenCalledWith(
+        'org_123',
+        'usr_123',
+        'mem_new',
+      );
+      expect(result.authenticatedUser.id).toBe('usr_123');
+    });
+
+    it.each([
+      ['an API key', apiKeyAuthContext],
+      [
+        'a service token acting for a user',
+        {
+          ...sessionAuthContext,
+          authType: 'service' as const,
+          isServiceToken: true,
+        },
+      ],
+      [
+        'a session without a user',
+        { ...sessionAuthContext, userId: undefined },
+      ],
+    ])('refuses %s, whatever the body says', async (_caller, authContext) => {
+      const body = { newOwnerId: 'mem_new', userId: 'usr_123' };
+
+      await expect(
+        controller.transferOwnership('org_123', authContext, body),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockOrganizationService.transferOwnership).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getAvailableScopes', () => {
+    it('returns the scopes the caller can grant', async () => {
+      mockApiKeyService.getGrantableScopes.mockResolvedValue(['vendor:read']);
+
+      await expect(
+        controller.getAvailableScopes(sessionAuthContext),
+      ).resolves.toEqual({ data: ['vendor:read'] });
+      expect(mockApiKeyService.getGrantableScopes).toHaveBeenCalledWith(
+        sessionAuthContext,
+      );
+    });
+  });
+
   describe('updateRoleNotifications', () => {
     const validSettings = [
       {
@@ -265,13 +324,14 @@ describe('OrganizationController', () => {
         scopes: ['vendor:read'],
       });
 
-      expect(mockApiKeyService.create).toHaveBeenCalledWith(
-        'org_123',
-        'CI Pipeline',
-        undefined,
-        ['vendor:read'],
-        'mem_123',
-      );
+      expect(mockApiKeyService.create).toHaveBeenCalledWith({
+        organizationId: 'org_123',
+        name: 'CI Pipeline',
+        expiresAt: undefined,
+        scopes: ['vendor:read'],
+        createdByMemberId: 'mem_123',
+        caller: sessionAuthContext,
+      });
     });
 
     it('forwards null creator when created via API key / service token (no session member)', async () => {
@@ -280,13 +340,14 @@ describe('OrganizationController', () => {
         scopes: ['vendor:read'],
       });
 
-      expect(mockApiKeyService.create).toHaveBeenCalledWith(
-        'org_123',
-        'Nested Key',
-        undefined,
-        ['vendor:read'],
-        null,
-      );
+      expect(mockApiKeyService.create).toHaveBeenCalledWith({
+        organizationId: 'org_123',
+        name: 'Nested Key',
+        expiresAt: undefined,
+        scopes: ['vendor:read'],
+        createdByMemberId: null,
+        caller: apiKeyAuthContext,
+      });
     });
 
     it('throws BadRequestException when name is missing', async () => {

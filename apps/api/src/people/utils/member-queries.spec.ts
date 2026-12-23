@@ -8,6 +8,7 @@ jest.mock('@db', () => ({
     user: {
       update: jest.fn(),
     },
+    $transaction: jest.fn(),
   },
 }));
 
@@ -123,5 +124,49 @@ describe('MemberQueries.updateMember — reactivation', () => {
     const call = (mockedDb.member.update as jest.Mock).mock.calls[0][0];
     expect(call.data.isActive).toBe(false);
     expect(call.data).not.toHaveProperty('deactivated');
+  });
+});
+
+describe('MemberQueries.updateMember — login email change', () => {
+  const tx = {
+    member: { findFirstOrThrow: jest.fn(), update: jest.fn() },
+    user: { update: jest.fn() },
+    session: { deleteMany: jest.fn() },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    tx.member.findFirstOrThrow.mockResolvedValue({
+      id: 'mem_1',
+      userId: 'usr_1',
+    });
+    (mockedDb.$transaction as jest.Mock).mockImplementation(
+      (run: (client: typeof tx) => unknown) => run(tx),
+    );
+  });
+
+  it('marks the new address unverified and ends the sessions in the same transaction', async () => {
+    await MemberQueries.updateMember('mem_1', 'org_1', {
+      email: 'new@example.com',
+    });
+
+    expect(mockedDb.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'usr_1' },
+      data: { email: 'new@example.com', emailVerified: false },
+    });
+    expect(tx.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'usr_1' },
+    });
+  });
+
+  it('keeps verification and sessions when only the name changes', async () => {
+    await MemberQueries.updateMember('mem_1', 'org_1', { name: 'New Name' });
+
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'usr_1' },
+      data: { name: 'New Name' },
+    });
+    expect(tx.session.deleteMany).not.toHaveBeenCalled();
   });
 });

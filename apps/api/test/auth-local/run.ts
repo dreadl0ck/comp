@@ -193,36 +193,42 @@ try {
   console.log(
     `integration-local run=${id} revision=${revision} db=${database} ports=42410,42411 workers=1`,
   );
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      '--no-env-file',
-      'test',
-      '--max-concurrency',
-      '1',
-      '--timeout',
-      '30000',
-      './test/auth-local/session.integration.ts',
-    ],
-    { cwd, env, stdout: 'pipe', stderr: 'pipe' },
-  );
-  worker = child;
-  const timeout = setTimeout(interrupt, 60000);
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  clearTimeout(timeout);
-  worker = undefined;
-  const output = `${stdout}${stderr}`
-    .replaceAll(password, '[redacted]')
-    .replaceAll(env.SECRET_KEY, '[redacted]');
-  writeFileSync(`${evidence}result.log`, output, { mode: 0o600 });
-  console.log(output);
+  // One process per suite: they replace modules and bind the same port.
+  const failed: string[] = [];
+  for (const suite of ['session', 'registration']) {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        '--no-env-file',
+        'test',
+        '--max-concurrency',
+        '1',
+        '--timeout',
+        '30000',
+        `./test/auth-local/${suite}.integration.ts`,
+      ],
+      { cwd, env, stdout: 'pipe', stderr: 'pipe' },
+    );
+    worker = child;
+    const timeout = setTimeout(interrupt, 60000);
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    clearTimeout(timeout);
+    worker = undefined;
+    const output = `${stdout}${stderr}`
+      .replaceAll(password, '[redacted]')
+      .replaceAll(env.SECRET_KEY, '[redacted]');
+    writeFileSync(`${evidence}${suite}.log`, output, { mode: 0o600 });
+    console.log(output);
+    if (interrupted) throw new Error(`Auth integration interrupted; run=${id}`);
+    if (code !== 0) failed.push(suite);
+  }
   console.log(`Private evidence: ${evidence}`);
-  if (code !== 0 || interrupted)
-    throw new Error(`Auth integration failed or interrupted; run=${id}`);
+  if (failed.length > 0)
+    throw new Error(`Auth integration failed: ${failed.join(', ')}; run=${id}`);
 } finally {
   await sql?.close();
   if (created) {

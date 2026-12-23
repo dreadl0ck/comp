@@ -71,20 +71,9 @@ export class MemberValidator {
   static async validateUserNotMember(
     userId: string,
     organizationId: string,
-    excludeMemberId?: string,
   ): Promise<void> {
-    const whereClause: any = {
-      userId,
-      organizationId,
-      deactivated: false,
-    };
-
-    if (excludeMemberId) {
-      whereClause.id = { not: excludeMemberId };
-    }
-
     const existingMember = await db.member.findFirst({
-      where: whereClause,
+      where: { userId, organizationId, deactivated: false },
     });
 
     if (existingMember) {

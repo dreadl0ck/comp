@@ -201,7 +201,34 @@ describe('PeopleController', () => {
 
       expect(result).toMatchObject(createdMember);
       expect(result.authType).toBe('session');
-      expect(peopleService.create).toHaveBeenCalledWith('org_123', dto);
+      expect(peopleService.create).toHaveBeenCalledWith('org_123', dto, {
+        callerRole: 'owner',
+        isApiKey: false,
+        apiKeyScopes: undefined,
+      });
+    });
+
+    it('passes the scopes of an API key to the service', async () => {
+      mockPeopleService.create.mockResolvedValue({ id: 'mem_new' });
+
+      await controller.createMember(
+        { userId: 'usr_new', role: 'admin' },
+        'org_123',
+        {
+          ...mockAuthContext,
+          authType: 'api-key',
+          isApiKey: true,
+          userId: undefined,
+          userRoles: null,
+          apiKeyScopes: ['member:create'],
+        },
+      );
+
+      expect(peopleService.create).toHaveBeenCalledWith(
+        'org_123',
+        { userId: 'usr_new', role: 'admin' },
+        { callerRole: '', isApiKey: true, apiKeyScopes: ['member:create'] },
+      );
     });
   });
 
@@ -227,7 +254,11 @@ describe('PeopleController', () => {
       );
 
       expect(result.summary).toEqual(bulkResult.summary);
-      expect(peopleService.bulkCreate).toHaveBeenCalledWith('org_123', dto);
+      expect(peopleService.bulkCreate).toHaveBeenCalledWith('org_123', dto, {
+        callerRole: 'owner',
+        isApiKey: false,
+        apiKeyScopes: undefined,
+      });
     });
   });
 

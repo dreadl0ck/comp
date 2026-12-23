@@ -59,6 +59,9 @@ export const completeInvitation = authActionClientWithoutOrg
       if (!user || !user.email) {
         throw new Error('Unauthorized');
       }
+      if (!user.emailVerified) {
+        throw new Error('Verify your email address before accepting an invitation');
+      }
 
       try {
         const invitation = await validateInviteCode(inviteCode, user.email);

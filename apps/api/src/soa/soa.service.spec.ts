@@ -874,4 +874,45 @@ describe('SOAService', () => {
       expect(mockDb.sOAFrameworkConfiguration.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('document lookups', () => {
+    const ids = { documentId: 'doc-1', organizationId: 'org-1' };
+    const lookups: Array<[string, () => Promise<unknown>]> = [
+      [
+        'saveAnswer',
+        () => service.saveAnswer({ ...ids, questionId: 'q-1' }, 'user-1'),
+      ],
+      ['auto-fill', () => service.getDocument('doc-1', 'org-1')],
+      ['approve', () => service.approveDocument(ids, 'user-1')],
+      ['decline', () => service.declineDocument(ids, 'user-1')],
+      [
+        'submit-for-approval',
+        () => service.submitForApproval({ ...ids, approverId: 'mem-1' }),
+      ],
+    ];
+
+    it.each(lookups)(
+      '%s finds the document by id and organization',
+      async (_operation, run) => {
+        (mockDb.member.findFirst as jest.Mock).mockResolvedValue({
+          id: 'mem-1',
+          userId: 'user-1',
+          role: 'owner',
+        });
+        (mockDb.user.findUnique as jest.Mock).mockResolvedValue({
+          role: 'user',
+        });
+        (mockDb.sOADocument.findFirst as jest.Mock).mockResolvedValue(null);
+
+        await run().catch(() => undefined);
+
+        expect(mockDb.sOADocument.findFirst).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 'doc-1', organizationId: 'org-1' },
+          }),
+        );
+        expect(mockDb.sOADocument.update).not.toHaveBeenCalled();
+      },
+    );
+  });
 });

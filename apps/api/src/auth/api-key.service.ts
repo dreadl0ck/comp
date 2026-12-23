@@ -3,10 +3,13 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { db } from '@db';
 import { statement } from '@trycompai/auth';
 import { createHash, randomBytes } from 'node:crypto';
+import { filterHeldScopes } from './credential-scopes';
+import type { AuthContext } from './types';
 
 /** Result from validating an API key */
 export interface ApiKeyValidationResult {
@@ -60,13 +63,21 @@ export class ApiKeyService {
     return randomBytes(16).toString('hex');
   }
 
-  async create(
-    organizationId: string,
-    name: string,
-    expiresAt?: string,
-    scopes?: string[],
-    createdByMemberId?: string | null,
-  ) {
+  async create({
+    organizationId,
+    name,
+    expiresAt,
+    scopes,
+    createdByMemberId,
+    caller,
+  }: {
+    organizationId: string;
+    name: string;
+    expiresAt?: string;
+    scopes?: string[];
+    createdByMemberId?: string | null;
+    caller: AuthContext;
+  }) {
     // New keys must have explicit scopes — no more legacy empty-scope keys
     if (!scopes || scopes.length === 0) {
       throw new BadRequestException(
@@ -78,6 +89,13 @@ export class ApiKeyService {
     const invalid = scopes.filter((s) => !availableScopes.includes(s));
     if (invalid.length > 0) {
       throw new BadRequestException(`Invalid scopes: ${invalid.join(', ')}`);
+    }
+    const held = await filterHeldScopes({ caller, scopes });
+    const notHeld = scopes.filter((s) => !held.includes(s));
+    if (notHeld.length > 0) {
+      throw new ForbiddenException(
+        `You cannot grant scopes you do not hold: ${notHeld.join(', ')}`,
+      );
     }
 
     const apiKey = this.generateApiKey();
@@ -311,5 +329,10 @@ export class ApiKeyService {
       }
     }
     return scopes;
+  }
+
+  /** The scopes the caller can put on a new key: those it holds itself. */
+  async getGrantableScopes(caller: AuthContext): Promise<string[]> {
+    return filterHeldScopes({ caller, scopes: this.getAvailableScopes() });
   }
 }

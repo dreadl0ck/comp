@@ -21,6 +21,9 @@ jest.mock('@db', () => ({
       create: jest.fn(),
       update: jest.fn(),
     },
+    session: { deleteMany: jest.fn() },
+    account: { deleteMany: jest.fn() },
+    $transaction: jest.fn((operations: unknown[]) => Promise.all(operations)),
     member: {
       findFirst: jest.fn(),
       create: jest.fn(),
@@ -168,6 +171,28 @@ describe('PeopleInviteService', () => {
       expect(results[0].error).toContain('privileged roles');
     });
 
+    it.each([
+      ['an admin', 'admin', ['owner'], 'Owner role'],
+      ['an owner', 'owner', ['owner'], 'Owner role'],
+      ['an admin', 'admin', ['employee,owner'], 'Owner role'],
+      ['an auditor', 'auditor', ['employee, admin'], 'privileged roles'],
+      ['an admin', 'admin', [' '], 'A role is required'],
+    ])(
+      'does not let %s (%s) invite someone as %j',
+      async (_who, callerRole, roles, message) => {
+        const [result] = await service.inviteMembers({
+          ...baseParams,
+          callerRole,
+          invites: [{ email: 'test@example.com', roles }],
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain(message);
+        expect(mockDb.invitation.create).not.toHaveBeenCalled();
+        expect(mockDb.member.create).not.toHaveBeenCalled();
+      },
+    );
+
     it('allows an API key with full member CRUD scopes to assign admin (resolves an owner as inviter)', async () => {
       (mockDb.user.findFirst as jest.Mock).mockResolvedValue(null);
       // Owner fallback lookup for inviterId (API keys have no caller user)
@@ -219,27 +244,23 @@ describe('PeopleInviteService', () => {
       expect(mockDb.invitation.create).not.toHaveBeenCalled();
     });
 
-    it('allows a legacy API key (empty scopes = full access) to assign admin', async () => {
-      (mockDb.user.findFirst as jest.Mock).mockResolvedValue(null);
-      (mockDb.member.findFirst as jest.Mock).mockResolvedValue({
-        userId: 'owner_user',
-      });
-      (mockDb.organization.findUnique as jest.Mock).mockResolvedValue({
-        name: 'Test Org',
-      });
-      (mockDb.invitation.create as jest.Mock).mockResolvedValue({ id: 'inv_2' });
+    it.each([[[]], [undefined]])(
+      'does not let an API key without scopes (%j) assign admin',
+      async (apiKeyScopes) => {
+        const results = await service.inviteMembers({
+          ...baseParams,
+          callerUserId: '',
+          callerRole: '',
+          isApiKey: true,
+          apiKeyScopes,
+          invites: [{ email: 'admin@example.com', roles: ['admin'] }],
+        });
 
-      const results = await service.inviteMembers({
-        ...baseParams,
-        callerUserId: '',
-        callerRole: '',
-        isApiKey: true,
-        apiKeyScopes: [],
-        invites: [{ email: 'admin@example.com', roles: ['admin'] }],
-      });
-
-      expect(results[0].success).toBe(true);
-    });
+        expect(results[0].success).toBe(false);
+        expect(results[0].error).toContain('privileged roles');
+        expect(mockDb.invitation.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('fails clearly when an API key invite has no owner/admin to attribute as inviter', async () => {
       (mockDb.user.findFirst as jest.Mock).mockResolvedValue(null);
@@ -389,6 +410,34 @@ describe('PeopleInviteService', () => {
       });
     });
 
+    it('ends earlier sessions and sign-in links when an invite verifies the address', async () => {
+      (mockDb.user.findFirst as jest.Mock).mockResolvedValue({
+        id: 'user_unverified',
+        email: 'admin@example.com',
+        emailVerified: false,
+      });
+      (mockDb.member.findFirst as jest.Mock).mockResolvedValue(null);
+      (mockDb.organization.findUnique as jest.Mock).mockResolvedValue({
+        name: 'Test Org',
+      });
+      (mockDb.invitation.create as jest.Mock).mockResolvedValue({
+        id: 'inv_new',
+      });
+
+      await service.inviteMembers({
+        ...baseParams,
+        invites: [{ email: 'admin@example.com', roles: ['admin'] }],
+      });
+
+      const where = { userId: 'user_unverified' };
+      expect(mockDb.session.deleteMany).toHaveBeenCalledWith({ where });
+      expect(mockDb.account.deleteMany).toHaveBeenCalledWith({ where });
+      expect(mockDb.$transaction).toHaveBeenCalledTimes(1);
+      expect((mockDb.$transaction as jest.Mock).mock.calls[0][0]).toHaveLength(
+        3,
+      );
+    });
+
     it('does not touch an already-verified user when re-invited', async () => {
       (mockDb.organization.findUnique as jest.Mock).mockResolvedValue({
         name: 'Test Org',
@@ -413,6 +462,8 @@ describe('PeopleInviteService', () => {
 
       expect(results[0].success).toBe(true);
       expect(mockDb.user.update).not.toHaveBeenCalled();
+      expect(mockDb.session.deleteMany).not.toHaveBeenCalled();
+      expect(mockDb.account.deleteMany).not.toHaveBeenCalled();
     });
 
     it('upgrades a legacy unverified user to verified when invited to an admin role', async () => {

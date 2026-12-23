@@ -609,7 +609,7 @@
     },
     "/v1/organization/transfer-ownership": {
       "post": {
-        "description": "Transfers organization ownership to another member. The current owner will become an admin and keep all other roles. The new owner will receive the owner role while keeping their existing roles. Only the current organization owner can.",
+        "description": "Transfers organization ownership to another member. Only the signed-in owner can do this; API keys are refused. The current owner becomes an admin and keeps their other roles. The new owner keeps their existing roles.",
         "operationId": "OrganizationController_transferOwnership_v1",
         "parameters": [],
         "requestBody": {
@@ -627,11 +627,6 @@
                     "type": "string",
                     "description": "Member ID of the new owner",
                     "example": "mem_xyz789"
-                  },
-                  "userId": {
-                    "type": "string",
-                    "description": "User ID of the current owner initiating the transfer (required for API key auth, ignored for JWT auth)",
-                    "example": "usr_abc123def456"
                   }
                 },
                 "additionalProperties": false
@@ -731,9 +726,9 @@
           "metadata": {
             "title": "Transfer organization ownership | Comp AI API",
             "sidebarTitle": "Transfer organization ownership",
-            "description": "Transfers organization ownership to another member. The current owner will become an admin and keep all other roles. The new owner will receive the owner.",
+            "description": "Transfers organization ownership to another member. Only the signed-in owner can do this; API keys are refused. The current owner becomes an admin and keeps.",
             "og:title": "Transfer organization ownership | Comp AI API",
-            "og:description": "Transfers organization ownership to another member. The current owner will become an admin and keep all other roles. The new owner will receive the owner."
+            "og:description": "Transfers organization ownership to another member. Only the signed-in owner can do this; API keys are refused. The current owner becomes an admin and keeps."
           }
         },
         "x-speakeasy-mcp": {

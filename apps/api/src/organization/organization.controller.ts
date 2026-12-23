@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Patch,
   Post,
@@ -142,25 +143,12 @@ export class OrganizationController {
     @AuthContext() authContext: AuthContextType,
     @Body() transferData: TransferOwnershipDto,
   ) {
-    // For API key auth, userId must be provided in the request body
-    // For JWT auth, userId comes from the authenticated session
-    let userId: string;
-    if (authContext.isApiKey) {
-      // For API key auth, userId must be provided in the DTO
-      if (!transferData.userId) {
-        throw new BadRequestException(
-          'User ID is required when using API key authentication. Provide userId in the request body.',
-        );
-      }
-      userId = transferData.userId;
-    } else {
-      // For JWT auth, use the authenticated user's ID
-      if (!authContext.userId) {
-        throw new BadRequestException(
-          'User ID is required for this operation. This endpoint requires session authentication.',
-        );
-      }
-      userId = authContext.userId;
+    // The current owner is always the signed-in user.
+    const { authType, userId } = authContext;
+    if (authType !== 'session' || !userId) {
+      throw new ForbiddenException(
+        'Ownership can only be transferred by the signed-in owner, not with an API key.',
+      );
     }
 
     const result = await this.organizationService.transferOwnership(
@@ -277,8 +265,8 @@ export class OrganizationController {
   @Get('api-keys/available-scopes')
   @RequirePermission('apiKey', 'read')
   @ApiOperation({ summary: 'Get available API key scopes' })
-  async getAvailableScopes() {
-    return { data: this.apiKeyService.getAvailableScopes() };
+  async getAvailableScopes(@AuthContext() authContext: AuthContextType) {
+    return { data: await this.apiKeyService.getGrantableScopes(authContext) };
   }
 
   @Get('role-notifications')
@@ -365,15 +353,16 @@ export class OrganizationController {
     if (!body.name) {
       throw new BadRequestException('Name is required');
     }
-    return this.apiKeyService.create(
+    return this.apiKeyService.create({
       organizationId,
-      body.name,
-      body.expiresAt,
-      body.scopes,
+      name: body.name,
+      expiresAt: body.expiresAt,
+      scopes: body.scopes,
       // Attribute the key to the member creating it (session auth). Null when
       // created via API key/service token — falls back to org owner at use time.
-      authContext.memberId ?? null,
-    );
+      createdByMemberId: authContext.memberId ?? null,
+      caller: authContext,
+    });
   }
 
   @Post('api-keys/revoke')

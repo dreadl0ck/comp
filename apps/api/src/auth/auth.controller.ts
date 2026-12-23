@@ -15,6 +15,7 @@ import { PermissionGuard } from './permission.guard';
 import { RequirePermission } from './require-permission.decorator';
 import { AuthContext } from './auth-context.decorator';
 import { HybridAuthGuard } from './hybrid-auth.guard';
+import { mayCreateOrganization } from './registration-policy';
 import { SkipOrgCheck } from './skip-org-check.decorator';
 import type { AuthContext as AuthContextType } from './types';
 
@@ -32,7 +33,12 @@ export class AuthController {
   async getMe(@AuthContext() authContext: AuthContextType) {
     const userId = authContext.userId;
     if (!userId) {
-      return { user: null, organizations: [], pendingInvitation: null };
+      return {
+        user: null,
+        organizations: [],
+        pendingInvitation: null,
+        canCreateOrganization: false,
+      };
     }
 
     const [user, memberships, pendingInvitation, inactiveMembershipCount] =
@@ -42,6 +48,7 @@ export class AuthController {
           select: {
             id: true,
             email: true,
+            emailVerified: true,
             name: true,
             image: true,
             role: true,
@@ -92,7 +99,9 @@ export class AuthController {
         memberRole: m.role,
         memberId: m.id,
       })),
-      pendingInvitation,
+      // Invitations belong to the mailbox, so the address has to be verified first.
+      pendingInvitation: user?.emailVerified ? pendingInvitation : null,
+      canCreateOrganization: user ? mayCreateOrganization(user) : false,
       hasInactiveMembership: inactiveMembershipCount > 0,
     };
   }

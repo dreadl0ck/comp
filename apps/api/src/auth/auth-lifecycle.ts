@@ -1,8 +1,22 @@
 import type { BetterAuthOptions } from 'better-auth';
-import { createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { db } from '@db';
+import { mayRegister } from './registration-policy';
 
 export const authDatabaseHooks = {
+  user: {
+    create: {
+      // Runs for every sign-in method that would create an account.
+      before: async (user) => {
+        if (await mayRegister(user.email)) return;
+        throw new APIError('FORBIDDEN', {
+          code: 'REGISTRATION_NOT_ALLOWED',
+          message:
+            'This instance is invitation only. Ask an administrator to invite this address.',
+        });
+      },
+    },
+  },
   session: {
     create: {
       before: async (session) => {

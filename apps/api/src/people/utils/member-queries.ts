@@ -191,14 +191,26 @@ export class MemberQueries {
         });
 
         // Update user fields
-        const userUpdateData: { name?: string; email?: string } = {};
+        const userUpdateData: {
+          name?: string;
+          email?: string;
+          emailVerified?: boolean;
+        } = {};
         if (name !== undefined) userUpdateData.name = name;
-        if (email !== undefined) userUpdateData.email = email;
+        if (email !== undefined) {
+          userUpdateData.email = email;
+          userUpdateData.emailVerified = false;
+        }
 
         await tx.user.update({
           where: { id: member.userId },
           data: userUpdateData,
         });
+
+        // Sign-in has to happen again, with the new address.
+        if (email !== undefined) {
+          await tx.session.deleteMany({ where: { userId: member.userId } });
+        }
 
         // Update member fields if any
         if (hasMemberUpdates) {

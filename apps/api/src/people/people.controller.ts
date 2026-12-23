@@ -43,6 +43,7 @@ import { AttachmentEntityType } from '@db';
 import { PeopleService } from './people.service';
 import { PeopleInviteService } from './people-invite.service';
 import { PeopleAccessService } from './people-access.service';
+import type { RoleAssigner } from './utils/role-authorization';
 import { GET_ALL_PEOPLE_RESPONSES } from './schemas/get-all-people.responses';
 import { CREATE_MEMBER_RESPONSES } from './schemas/create-member.responses';
 import { BULK_CREATE_MEMBERS_RESPONSES } from './schemas/bulk-create-members.responses';
@@ -76,6 +77,14 @@ export class PeopleController {
     );
   }
 
+  private toRoleAssigner(authContext: AuthContextType): RoleAssigner {
+    return {
+      callerRole: authContext.userRoles?.join(',') ?? '',
+      isApiKey: authContext.isApiKey,
+      apiKeyScopes: authContext.apiKeyScopes,
+    };
+  }
+
   @Post('invite')
   @RequirePermission('member', 'create')
   @ApiOperation({
@@ -93,9 +102,7 @@ export class PeopleController {
       organizationId,
       invites: inviteData.invites,
       callerUserId: authContext.userId ?? '',
-      callerRole: authContext.userRoles?.join(',') ?? '',
-      isApiKey: authContext.isApiKey,
-      apiKeyScopes: authContext.apiKeyScopes,
+      ...this.toRoleAssigner(authContext),
     });
 
     return {
@@ -230,7 +237,11 @@ export class PeopleController {
     @OrganizationId() organizationId: string,
     @AuthContext() authContext: AuthContextType,
   ) {
-    const member = await this.peopleService.create(organizationId, createData);
+    const member = await this.peopleService.create(
+      organizationId,
+      createData,
+      this.toRoleAssigner(authContext),
+    );
 
     return {
       ...member,
@@ -262,6 +273,7 @@ export class PeopleController {
     const result = await this.peopleService.bulkCreate(
       organizationId,
       bulkCreateData,
+      this.toRoleAssigner(authContext),
     );
 
     return {

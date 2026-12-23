@@ -59,6 +59,9 @@ jest.mock('@db', () => ({
     user: {
       update: jest.fn(),
     },
+    organizationRole: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
   },
   BackgroundCheckStatus: {
     pending: 'pending',
@@ -85,10 +88,14 @@ jest.mock('@trycompai/auth', () => ({
       organization: ['read', 'update'],
       member: ['create', 'read', 'update', 'delete'],
     },
-    auditor: { organization: ['read'], member: ['read'] },
+    auditor: { organization: ['read'], member: ['create', 'read'] },
     employee: { compliance: ['required'] },
     contractor: { compliance: ['required'] },
   },
+  isRestrictedRole: (role: string) =>
+    role === 'employee' || role === 'contractor',
+  parseRolePermissions: (value: unknown) =>
+    typeof value === 'string' ? JSON.parse(value) : value,
 }));
 
 jest.mock('@trycompai/email', () => ({
@@ -228,7 +235,9 @@ describe('PeopleService', () => {
         createdMember,
       );
 
-      const result = await service.create('org_123', createData as any);
+      const result = await service.create('org_123', createData as any, {
+        callerRole: 'admin',
+      });
 
       expect(result).toEqual(createdMember);
       expect(MemberQueries.createMember).toHaveBeenCalledWith(
@@ -247,8 +256,118 @@ describe('PeopleService', () => {
       );
 
       await expect(
-        service.create('org_123', { userId: 'usr_dup' } as any),
+        service.create(
+          'org_123',
+          { userId: 'usr_dup', role: 'employee' } as any,
+          { callerRole: 'admin' },
+        ),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('roles of directly created members', () => {
+    const memberWrite = [
+      'member:create',
+      'member:read',
+      'member:update',
+      'member:delete',
+    ];
+
+    beforeEach(() => {
+      (MemberValidator.validateOrganization as jest.Mock).mockResolvedValue(
+        undefined,
+      );
+      (MemberValidator.validateUser as jest.Mock).mockResolvedValue(undefined);
+      (MemberValidator.validateUserNotMember as jest.Mock).mockResolvedValue(
+        undefined,
+      );
+      (MemberQueries.createMember as jest.Mock).mockResolvedValue({
+        id: 'mem_new',
+        user: { name: 'New' },
+      });
+      (MemberQueries.bulkCreateMembers as jest.Mock).mockResolvedValue([]);
+    });
+
+    it.each([
+      ['an admin', { callerRole: 'admin' }, 'admin'],
+      ['an auditor', { callerRole: 'auditor' }, 'employee,contractor'],
+      ['an auditor', { callerRole: 'auditor' }, 'custom-role'],
+      [
+        'an API key with full member scopes',
+        { callerRole: '', isApiKey: true, apiKeyScopes: memberWrite },
+        'admin',
+      ],
+      [
+        'an API key with only member:create',
+        { callerRole: '', isApiKey: true, apiKeyScopes: ['member:create'] },
+        'employee',
+      ],
+    ])('%s (%j) may create a member as %s', async (_who, caller, role) => {
+      await expect(
+        service.create('org_123', { userId: 'usr_new', role }, caller),
+      ).resolves.toEqual(expect.objectContaining({ id: 'mem_new' }));
+    });
+
+    it.each([
+      ['an auditor', { callerRole: 'auditor' }, 'admin'],
+      ['an auditor', { callerRole: 'auditor' }, 'employee, auditor'],
+      [
+        'an API key with only member:create',
+        { callerRole: '', isApiKey: true, apiKeyScopes: ['member:create'] },
+        'admin',
+      ],
+      [
+        'an API key without scopes',
+        { callerRole: '', isApiKey: true, apiKeyScopes: [] },
+        'admin',
+      ],
+      ['an owner', { callerRole: 'owner' }, 'owner'],
+      ['an admin', { callerRole: 'admin' }, 'employee, owner'],
+      [
+        'an API key with full member scopes',
+        { callerRole: '', isApiKey: true, apiKeyScopes: memberWrite },
+        'owner',
+      ],
+    ])('%s (%j) may not create a member as %s', async (_who, caller, role) => {
+      await expect(
+        service.create('org_123', { userId: 'usr_new', role }, caller),
+      ).rejects.toThrow(ForbiddenException);
+      expect(MemberQueries.createMember).not.toHaveBeenCalled();
+    });
+
+    it('bulk creation skips only the members whose role is not allowed', async () => {
+      const allowed = { userId: 'usr_1', role: 'employee' };
+
+      const result = await service.bulkCreate(
+        'org_123',
+        {
+          members: [
+            allowed,
+            { userId: 'usr_2', role: 'admin' },
+            { userId: 'usr_3', role: 'owner' },
+          ],
+        },
+        { callerRole: 'auditor' },
+      );
+
+      expect(MemberQueries.bulkCreateMembers).toHaveBeenCalledWith('org_123', [
+        allowed,
+      ]);
+      expect(result.errors).toEqual([
+        expect.objectContaining({ index: 1, userId: 'usr_2' }),
+        expect.objectContaining({ index: 2, userId: 'usr_3' }),
+      ]);
+    });
+
+    it('bulk creation never creates an owner', async () => {
+      const result = await service.bulkCreate(
+        'org_123',
+        { members: [{ userId: 'usr_1', role: 'owner' }] },
+        { callerRole: 'owner' },
+      );
+
+      expect(MemberQueries.bulkCreateMembers).not.toHaveBeenCalled();
+      expect(result.summary).toEqual({ total: 1, successful: 0, failed: 1 });
     });
   });
 
@@ -386,7 +505,7 @@ describe('PeopleService', () => {
         expect(notifyLoginEmailChanged).not.toHaveBeenCalled();
       });
 
-      it('rejects combining a userId reassignment with an email change', async () => {
+      it('changes nothing when the request also names another user', async () => {
         await expect(
           service.updateById('mem_1', 'org_123', {
             userId: 'usr_other',
@@ -452,47 +571,44 @@ describe('PeopleService', () => {
       });
     });
 
-    it('should validate new userId when changing user', async () => {
-      const updateData = { userId: 'usr_new' };
-      const existingMember = {
-        id: 'mem_1',
-        userId: 'usr_old',
-        role: 'employee',
-      };
-      const updatedMember = {
-        id: 'mem_1',
-        user: { name: 'New' },
-        role: 'employee',
-      };
+    describe('userId', () => {
+      beforeEach(() => {
+        (MemberValidator.validateOrganization as jest.Mock).mockResolvedValue(
+          undefined,
+        );
+        (MemberValidator.validateMemberExists as jest.Mock).mockResolvedValue({
+          id: 'mem_1',
+          userId: 'usr_current',
+          role: 'employee',
+        });
+        (MemberQueries.updateMember as jest.Mock).mockResolvedValue({
+          id: 'mem_1',
+          user: { name: 'Current' },
+        });
+      });
 
-      (MemberValidator.validateOrganization as jest.Mock).mockResolvedValue(
-        undefined,
-      );
-      (MemberValidator.validateMemberExists as jest.Mock).mockResolvedValue(
-        existingMember,
-      );
-      (MemberValidator.validateUser as jest.Mock).mockResolvedValue(undefined);
-      (MemberValidator.validateUserNotMember as jest.Mock).mockResolvedValue(
-        undefined,
-      );
-      (MemberQueries.updateMember as jest.Mock).mockResolvedValue(
-        updatedMember,
-      );
-      setupCallerMember('usr_caller', 'org_123', 'admin');
+      it('cannot be changed', async () => {
+        await expect(
+          service.updateById(
+            'mem_1',
+            'org_123',
+            { userId: 'usr_other' },
+            'usr_caller',
+          ),
+        ).rejects.toThrow(BadRequestException);
+        expect(MemberQueries.updateMember).not.toHaveBeenCalled();
+      });
 
-      await service.updateById(
-        'mem_1',
-        'org_123',
-        updateData as any,
-        'usr_caller',
-      );
-
-      expect(MemberValidator.validateUser).toHaveBeenCalledWith('usr_new');
-      expect(MemberValidator.validateUserNotMember).toHaveBeenCalledWith(
-        'usr_new',
-        'org_123',
-        'mem_1',
-      );
+      it('may be sent unchanged', async () => {
+        await expect(
+          service.updateById(
+            'mem_1',
+            'org_123',
+            { userId: 'usr_current', jobTitle: 'Engineer' },
+            'usr_caller',
+          ),
+        ).resolves.toEqual(expect.objectContaining({ id: 'mem_1' }));
+      });
     });
 
     it('should throw NotFoundException when member does not exist', async () => {

@@ -41,6 +41,10 @@
 # Optional:
 #   ANTHROPIC_API_KEY      reuse the estate key; Comp supports Anthropic
 #   TRIGGER_SECRET_KEY     leave unset to run the no-background-jobs probe
+#   AUTH_ALLOWED_EMAILS    comma-separated addresses or @domain entries that may
+#                          get an account without an invitation and may create
+#                          organizations. Empty: accounts by invitation only,
+#                          and nobody can create a further organization.
 # =============================================================================
 
 x-logging: &default-logging
@@ -384,16 +388,17 @@ services:
     # containers, and the host serves a 404 with correct routers. Use wget
     # (present via busybox) and 127.0.0.1 — alpine resolves `localhost` to ::1
     # first and the Next standalone server binds IPv4.
-    # AT: access gate. This host holds the entire compliance record -- asset
-    # inventory, risk register, evidence, and the tenant-isolation findings --
-    # so app-level auth alone is a thin boundary for something reachable from
-    # the whole internet.
+    # AT: access gate (basic auth) for the web pages.
     #
-    # Scope matters here. The gate is attached ONLY to the "/" route (this
-    # service). It is deliberately NOT on /v1, which the MCP server reaches
-    # with an x-api-key, nor on /api/auth, which serves the magic-link verify
-    # URL people click from their mail client. Gating either would break a
-    # working path in a way that looks like a bug rather than a control.
+    # The labels below only define it. Dokploy generates the routers and attaches
+    # it to this service's "/" route; source-compose.yml attaches it to
+    # /legal/source/. Routes to the api service do not pass it:
+    #   /v1           called by the MCP server and API clients with an x-api-key
+    #   /api/auth     all sign-in, account and session endpoints, including the
+    #                 links people open from their mail client
+    #   /.well-known  OAuth discovery for MCP
+    # The API authenticates those itself. Who can get an account is decided by
+    # invitations and AUTH_ALLOWED_EMAILS, not by this gate.
     #
     # HSTS is set here too: the api route already sends it via helmet, the app
     # route sent nothing. No subdomains exist under compliance.*, so
@@ -465,6 +470,7 @@ services:
       TRUST_APP_URL: ${PUBLIC_URL}
       AUTH_TRUSTED_ORIGINS: ${PUBLIC_URL},${PUBLIC_PORTAL_URL}
       SELF_HOSTED: 'true'
+      AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:-}
       # SecurityPenetrationTestsService throws in its constructor without this,
       # so the whole Nest app refuses to boot over a module we do not use.
       # mc_dev_dummy_api_key is the value Comp's own apps/api/.env.example

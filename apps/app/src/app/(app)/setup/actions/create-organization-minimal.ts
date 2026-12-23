@@ -43,6 +43,15 @@ export const createOrganizationMinimal = authActionClientWithoutOrg
         };
       }
 
+      // The API decides who may create organizations on this instance.
+      const me = await serverApi.get<{ canCreateOrganization?: boolean }>('/v1/auth/me');
+      if (me.data?.canCreateOrganization !== true) {
+        return {
+          success: false,
+          error: 'This account cannot create organizations. Contact your administrator.',
+        };
+      }
+
       // CS-569 backstop: never create an org for a user whose only memberships
       // are deactivated (0 active, >=1 inactive) — that user was offboarded and
       // the routing layer already sends them to /auth/access-removed. This

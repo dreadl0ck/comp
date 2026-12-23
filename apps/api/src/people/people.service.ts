@@ -15,7 +15,13 @@ import type { UpdatePeopleDto } from './dto/update-people.dto';
 import type { BulkCreatePeopleDto } from './dto/bulk-create-people.dto';
 import { MemberValidator } from './utils/member-validator';
 import { MemberQueries } from './utils/member-queries';
-import { authorizeRoleChange } from './utils/role-authorization';
+import {
+  authorizeRoleChange,
+  parseRoles,
+  resolveCallerMemberActions,
+  validateAssignableRoles,
+  type RoleAssigner,
+} from './utils/role-authorization';
 import {
   notifyLoginEmailChanged,
   validateLoginEmailChange,
@@ -172,9 +178,19 @@ export class PeopleService {
   async create(
     organizationId: string,
     createData: CreatePeopleDto,
+    caller: RoleAssigner,
   ): Promise<PeopleResponseDto> {
     try {
       await MemberValidator.validateOrganization(organizationId);
+      const roleError = validateAssignableRoles({
+        targetRoles: parseRoles(createData.role),
+        callerMemberActions: await resolveCallerMemberActions({
+          organizationId,
+          ...caller,
+        }),
+      });
+      if (roleError) throw new ForbiddenException(roleError);
+
       await MemberValidator.validateUser(createData.userId);
       await MemberValidator.validateUserNotMember(
         createData.userId,
@@ -202,7 +218,8 @@ export class PeopleService {
     } catch (error) {
       if (
         error instanceof NotFoundException ||
-        error instanceof BadRequestException
+        error instanceof BadRequestException ||
+        error instanceof ForbiddenException
       ) {
         throw error;
       }
@@ -217,6 +234,7 @@ export class PeopleService {
   async bulkCreate(
     organizationId: string,
     bulkCreateData: BulkCreatePeopleDto,
+    caller: RoleAssigner,
   ): Promise<{
     created: PeopleResponseDto[];
     errors: Array<{ index: number; userId: string; error: string }>;
@@ -224,6 +242,10 @@ export class PeopleService {
   }> {
     try {
       await MemberValidator.validateOrganization(organizationId);
+      const callerMemberActions = await resolveCallerMemberActions({
+        organizationId,
+        ...caller,
+      });
 
       const created: PeopleResponseDto[] = [];
       const errors: Array<{ index: number; userId: string; error: string }> =
@@ -235,6 +257,11 @@ export class PeopleService {
       for (let i = 0; i < bulkCreateData.members.length; i++) {
         const memberData = bulkCreateData.members[i];
         try {
+          const roleError = validateAssignableRoles({
+            targetRoles: parseRoles(memberData.role),
+            callerMemberActions,
+          });
+          if (roleError) throw new ForbiddenException(roleError);
           await MemberValidator.validateUser(memberData.userId);
           await MemberValidator.validateUserNotMember(
             memberData.userId,
@@ -329,13 +356,12 @@ export class PeopleService {
         });
       }
 
-      // If userId is being updated, validate the new user
-      if (updateData.userId && updateData.userId !== existingMember.userId) {
-        await MemberValidator.validateUser(updateData.userId);
-        await MemberValidator.validateUserNotMember(
-          updateData.userId,
-          organizationId,
-          memberId,
+      if (
+        updateData.userId !== undefined &&
+        updateData.userId !== existingMember.userId
+      ) {
+        throw new BadRequestException(
+          'A member cannot be moved to another user. Add the other user as a new member.',
         );
       }
 
@@ -343,13 +369,6 @@ export class PeopleService {
       // so it needs uniqueness + cross-org guards before the raw write.
       let emailChange: LoginEmailChange | null = null;
       if (updateData.email !== undefined) {
-        if (updateData.userId && updateData.userId !== existingMember.userId) {
-          // The email write targets the member's CURRENT user, so combining it
-          // with a userId reassignment would rename the wrong account.
-          throw new BadRequestException(
-            'Cannot change userId and email in the same request',
-          );
-        }
         emailChange = await validateLoginEmailChange({
           userId: existingMember.userId,
           organizationId,

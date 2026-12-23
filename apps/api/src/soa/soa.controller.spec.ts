@@ -6,6 +6,7 @@ import { PermissionGuard } from '../auth/permission.guard';
 import type { AuthContext } from '../auth/types';
 import { SOAController } from './soa.controller';
 import { SOAService } from './soa.service';
+import { syncOrganizationEmbeddings } from '@/vector-store/lib';
 
 jest.mock('../auth/auth.server', () => ({
   auth: { api: { getSession: jest.fn() } },
@@ -277,6 +278,88 @@ describe('SOAController', () => {
         'attachment; filename="soa-export.pdf"',
       );
       expect(res.send).toHaveBeenCalledWith(fileBuffer);
+    });
+  });
+
+  describe('organization scope', () => {
+    const body = () => ({ organizationId: 'org_other', documentId: 'doc_1' });
+    const scoped = expect.objectContaining({ organizationId: 'org_123' });
+
+    const handlers: Array<
+      [keyof typeof mockSOAService, (dto: never) => Promise<unknown>]
+    > = [
+      [
+        'saveAnswer',
+        (dto) => controller.saveAnswer(dto, 'org_123', mockAuthContext),
+      ],
+      ['createDocument', (dto) => controller.createDocument(dto, 'org_123')],
+      ['ensureSetup', (dto) => controller.ensureSetup(dto, 'org_123')],
+      ['getSetup', (dto) => controller.getSetup(dto, 'org_123')],
+      [
+        'approveDocument',
+        (dto) => controller.approveDocument(dto, 'org_123', mockAuthContext),
+      ],
+      [
+        'declineDocument',
+        (dto) => controller.declineDocument(dto, 'org_123', mockAuthContext),
+      ],
+      [
+        'submitForApproval',
+        (dto) => controller.submitForApproval(dto, 'org_123'),
+      ],
+    ];
+
+    it.each(handlers)(
+      '%s uses the authenticated organization, not the one in the body',
+      async (method, call) => {
+        mockSOAService[method].mockResolvedValue({ success: true });
+
+        await call(body() as never);
+
+        expect(mockSOAService[method].mock.calls[0][0]).toEqual(scoped);
+      },
+    );
+
+    it('exportDocument uses the authenticated organization, not the one in the body', async () => {
+      mockSOAService.exportDocument.mockResolvedValue({
+        fileBuffer: Buffer.from(''),
+        mimeType: 'application/pdf',
+        filename: 'soa.pdf',
+      });
+      const res = { setHeader: jest.fn(), send: jest.fn() };
+
+      await controller.exportDocument(
+        body() as never,
+        res as unknown as Response,
+        'org_123',
+      );
+
+      expect(mockSOAService.exportDocument).toHaveBeenCalledWith(scoped);
+    });
+
+    it('autoFill uses the authenticated organization, not the one in the body', async () => {
+      mockSOAService.getDocument.mockResolvedValue(null);
+      const res = {
+        setHeader: jest.fn(),
+        flushHeaders: jest.fn(),
+        write: jest.fn(),
+        on: jest.fn(),
+        end: jest.fn(),
+      };
+
+      await controller.autoFill(
+        body() as never,
+        'org_123',
+        mockAuthContext,
+        res as unknown as Response,
+      );
+
+      expect(syncOrganizationEmbeddings).toHaveBeenCalledWith('org_123');
+      expect(mockSOAService.getDocument).toHaveBeenCalledWith(
+        'doc_1',
+        'org_123',
+      );
+      expect(res.end).toHaveBeenCalled();
     });
   });
 });

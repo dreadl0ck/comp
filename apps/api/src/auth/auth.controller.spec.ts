@@ -147,3 +147,68 @@ describe('AuthController.getMe — hasInactiveMembership (CS-569)', () => {
     expect(res.hasInactiveMembership).toBe(false);
   });
 });
+
+describe('AuthController.getMe — invitations and organization creation', () => {
+  const controller = new AuthController();
+  const originalEnv = { ...process.env };
+
+  const mockUser = (overrides: { email?: string; emailVerified: boolean }) =>
+    mockUserFindUnique.mockResolvedValue({
+      id: 'user_1',
+      email: 'user@example.com',
+      name: 'User',
+      image: null,
+      role: 'user',
+      ...overrides,
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.SELF_HOSTED = 'true';
+    process.env.AUTH_ALLOWED_EMAILS = 'owner@example.com';
+    mockMemberFindMany.mockResolvedValue([]);
+    mockMemberCount.mockResolvedValue(0);
+    mockInvitationFindFirst.mockResolvedValue({ id: 'inv_1' });
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  it('returns the pending invitation to a verified address', async () => {
+    mockUser({ emailVerified: true });
+
+    const res = await controller.getMe(sessionContext());
+
+    expect(res.pendingInvitation).toEqual({ id: 'inv_1' });
+  });
+
+  it('returns no pending invitation until the address is verified', async () => {
+    mockUser({ emailVerified: false });
+
+    const res = await controller.getMe(sessionContext());
+
+    expect(res.pendingInvitation).toBeNull();
+  });
+
+  it('reports whether the user may create organizations', async () => {
+    mockUser({ email: 'owner@example.com', emailVerified: true });
+    expect(
+      (await controller.getMe(sessionContext())).canCreateOrganization,
+    ).toBe(true);
+
+    mockUser({ email: 'member@example.com', emailVerified: true });
+    expect(
+      (await controller.getMe(sessionContext())).canCreateOrganization,
+    ).toBe(false);
+  });
+
+  it('reports that everyone may create organizations when not self-hosted', async () => {
+    delete process.env.SELF_HOSTED;
+    mockUser({ email: 'member@example.com', emailVerified: true });
+
+    expect(
+      (await controller.getMe(sessionContext())).canCreateOrganization,
+    ).toBe(true);
+  });
+});

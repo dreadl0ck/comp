@@ -28,6 +28,7 @@ import {
   validateSecurityConfig,
 } from './auth-setup';
 import { authDatabaseHooks, authLifecycleHooks } from './auth-lifecycle';
+import { mayCreateOrganization, sendSignInEmail } from './registration-policy';
 
 export { isTrustedOrigin } from './auth-setup';
 export {
@@ -79,6 +80,8 @@ export const auth = betterAuth({
   plugins: [
     organization({
       membershipLimit: 100000000000,
+      allowUserToCreateOrganization: mayCreateOrganization,
+      requireEmailVerificationOnInvitation: true,
       async sendInvitationEmail(data) {
         if (process.env.NODE_ENV === 'development')
           console.log('[Auth] Sending invitation to:', data.email);
@@ -109,42 +112,50 @@ export const auth = betterAuth({
     }),
     magicLink({
       expiresIn: 60 * 60,
-      sendMagicLink: async ({ email, url }) => {
-        // Explicit bootstrap mode only: otherwise a login link must never reach logs.
-        if (
-          process.env.NODE_ENV === 'development' ||
-          process.env.LOG_MAGIC_LINKS === '1'
-        ) {
-          console.log('[Auth] Sending magic link to:', email);
-          console.log('[Auth] Magic link URL:', url);
-        }
-        try {
-          await triggerEmail({
-            to: email,
-            subject: 'Login to Comp AI',
-            react: MagicLinkEmail({ email, url }),
-          });
-        } catch (error) {
-          if (process.env.LOG_MAGIC_LINKS !== '1') throw error;
-          console.warn(
-            '[Auth] magic link email send failed (LOG_MAGIC_LINKS on):',
-            error,
-          );
-        }
-      },
+      sendMagicLink: ({ email, url }) =>
+        sendSignInEmail({
+          email,
+          send: async () => {
+            // Explicit bootstrap mode only: otherwise a login link must never reach logs.
+            if (
+              process.env.NODE_ENV === 'development' ||
+              process.env.LOG_MAGIC_LINKS === '1'
+            ) {
+              console.log('[Auth] Sending magic link to:', email);
+              console.log('[Auth] Magic link URL:', url);
+            }
+            try {
+              await triggerEmail({
+                to: email,
+                subject: 'Login to Comp AI',
+                react: MagicLinkEmail({ email, url }),
+              });
+            } catch (error) {
+              if (process.env.LOG_MAGIC_LINKS !== '1') throw error;
+              console.warn(
+                '[Auth] magic link email send failed (LOG_MAGIC_LINKS on):',
+                error,
+              );
+            }
+          },
+        }),
     }),
     emailOTP({
       otpLength: 6,
       expiresIn: 10 * 60,
-      async sendVerificationOTP({ email, otp }) {
-        if (process.env.NODE_ENV === 'development')
-          console.log('[Auth] Sending OTP to:', email);
-        await triggerEmail({
-          to: email,
-          subject: 'One-Time Password for Comp AI',
-          react: OTPVerificationEmail({ email, otp }),
-        });
-      },
+      sendVerificationOTP: ({ email, otp }) =>
+        sendSignInEmail({
+          email,
+          send: async () => {
+            if (process.env.NODE_ENV === 'development')
+              console.log('[Auth] Sending OTP to:', email);
+            await triggerEmail({
+              to: email,
+              subject: 'One-Time Password for Comp AI',
+              react: OTPVerificationEmail({ email, otp }),
+            });
+          },
+        }),
     }),
     multiSession(),
     bearer(),

@@ -1,4 +1,5 @@
 import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout';
+import { SignOut } from '@/components/sign-out';
 import { auth } from '@/utils/auth';
 import { db } from '@db/server';
 import { headers } from 'next/headers';
@@ -94,6 +95,21 @@ export default async function InvitePage({ params }: InvitePageProps) {
             currentEmail={session.user.email}
             invitedEmail={maskEmail(invitation.email)}
           />
+        </div>
+      </OnboardingLayout>
+    );
+  }
+
+  if (!session.user.emailVerified) {
+    return (
+      <OnboardingLayout variant="setup" currentOrganization={null}>
+        <div className="flex min-h-[calc(100dvh-80px)] w-full items-center justify-center p-4">
+          <InviteStatusCard
+            title="Confirm your email first"
+            description={`Open the verification email sent to ${session.user.email}, or sign out and sign in again with an email link. Then return to this invitation.`}
+          >
+            <SignOut asButton className="w-full" />
+          </InviteStatusCard>
         </div>
       </OnboardingLayout>
     );
