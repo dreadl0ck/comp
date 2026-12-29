@@ -72,6 +72,7 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { TrustPortalService } from './trust-portal.service';
 import { TrustCustomFrameworkService } from './trust-custom-framework.service';
 import { TrustCustomFrameworkBadgeService } from './trust-custom-framework-badge.service';
+import { JsonFileUpload } from '../utils/body-limits';
 
 class ListComplianceResourcesDto {
   @ApiProperty({
@@ -108,6 +109,7 @@ export class TrustPortalController {
   }
 
   @Post('favicon')
+  @JsonFileUpload()
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('trust', 'update')
   @ApiOperation({
@@ -172,6 +174,7 @@ export class TrustPortalController {
   }
 
   @Post('compliance-resources/upload')
+  @JsonFileUpload()
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('trust', 'update')
   @ApiOperation({
@@ -239,6 +242,7 @@ export class TrustPortalController {
   }
 
   @Post('documents/upload')
+  @JsonFileUpload()
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('trust', 'update')
   @ApiOperation({

@@ -26,6 +26,7 @@ import {
 import { ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { EvidenceFormsService } from './evidence-forms.service';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Evidence Forms')
 @Controller({ path: 'evidence-forms', version: '1' })
@@ -218,6 +219,7 @@ export class EvidenceFormsController {
   }
 
   @Post(':formType/upload-submission')
+  @JsonFileUpload()
   @RequirePermission('evidence', 'create')
   @ApiOperation({
     summary: 'Upload a file as an evidence submission',
@@ -269,6 +271,7 @@ export class EvidenceFormsController {
   }
 
   @Post('uploads')
+  @JsonFileUpload()
   @RequirePermission('portal', 'update')
   @ApiOperation({
     summary: 'Upload evidence form file',

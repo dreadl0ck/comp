@@ -30,6 +30,7 @@ import { CommentResponseDto } from './dto/comment-responses.dto';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { DeleteCommentDto } from './dto/delete-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Comments')
 @Controller({ path: 'comments', version: '1' })
@@ -77,6 +78,7 @@ export class CommentsController {
   }
 
   @Post()
+  @JsonFileUpload()
   @RequirePermission('task', 'update')
   @ApiOperation({
     summary: 'Create a new comment',

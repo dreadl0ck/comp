@@ -23,6 +23,7 @@ import { RequirePermission } from '../auth/require-permission.decorator';
 import { OrgChartService } from './org-chart.service';
 import { UpsertOrgChartDto } from './dto/upsert-org-chart.dto';
 import { UploadOrgChartDto } from './dto/upload-org-chart.dto';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Org Chart')
 @Controller({ path: 'org-chart', version: '1' })
@@ -65,6 +66,7 @@ export class OrgChartController {
   }
 
   @Post('upload')
+  @JsonFileUpload()
   @RequirePermission('organization', 'update')
   @ApiOperation({ summary: 'Upload an image as the organization chart' })
   @ApiResponse({ status: 201, description: 'The uploaded organization chart' })

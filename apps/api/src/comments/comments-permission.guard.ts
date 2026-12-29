@@ -13,6 +13,7 @@ import {
   PERMISSIONS_KEY,
   type RequiredPermission,
 } from '../auth/permission.guard';
+import { readDeferredBody } from '../utils/body-limits';
 import { resolveServiceByName } from '../auth/service-token.config';
 import type { AuthenticatedRequest } from '../auth/types';
 
@@ -64,6 +65,9 @@ export class CommentsPermissionGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<GuardedRequest>();
 
     if (request.isPlatformAdmin) return true;
+
+    // The body names the resource to check, so a large one is read here.
+    await readDeferredBody(context, this.reflector);
 
     const fallback = required[0];
     const action = fallback.actions[0];

@@ -85,6 +85,8 @@ import {
   UPDATE_VERSION_CONTENT_RESPONSES,
 } from './schemas/version-responses';
 import { PolicyResponseDto } from './dto/policy-responses.dto';
+import { JsonFileUpload, multipartLimits } from '../utils/body-limits';
+import { MAX_UPLOAD_BYTES } from '../uploads/upload-limits';
 
 function parsePolicyIdsParam(
   raw: string | string[] | undefined,
@@ -565,8 +567,9 @@ export class PoliciesController {
   }
 
   @Post(':id/pdf')
+  @JsonFileUpload()
   @RequirePermission('policy', 'update')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', multipartLimits(MAX_UPLOAD_BYTES)))
   @ApiOperation({
     summary: 'Upload a PDF to a policy version (UI-only)',
     description:

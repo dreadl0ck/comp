@@ -38,6 +38,7 @@ import {
   TRANSFER_OWNERSHIP_BODY,
 } from './schemas/organization-api-bodies';
 import { ORGANIZATION_OPERATIONS } from './schemas/organization-operations';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Organization')
 @Controller({ path: 'organization', version: '1' })
@@ -321,6 +322,7 @@ export class OrganizationController {
   }
 
   @Post('logo')
+  @JsonFileUpload()
   @RequirePermission('organization', 'update')
   @ApiOperation({ summary: 'Upload organization logo' })
   async uploadLogo(

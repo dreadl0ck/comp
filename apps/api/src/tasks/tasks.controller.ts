@@ -44,6 +44,7 @@ import {
 } from './dto/task-responses.dto';
 import { TasksService } from './tasks.service';
 import { DEPARTMENT_MAX_LENGTH } from '../policies/dto/create-policy.dto';
+import { JsonFileUpload } from '../utils/body-limits';
 
 /**
  * Normalises a free-form department value from a request body: trims whitespace,
@@ -1200,6 +1201,7 @@ export class TasksController {
   }
 
   @Post(':taskId/attachments')
+  @JsonFileUpload()
   @UseGuards(PermissionGuard)
   @RequirePermission('evidence', 'create')
   @ApiOperation({

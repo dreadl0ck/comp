@@ -23,6 +23,7 @@ import type { AuthContext as AuthContextType } from '../auth/types';
 import { AttachmentResponseDto } from '../tasks/dto/task-responses.dto';
 import { AttachmentsService } from './attachments.service';
 import { CreateAttachmentDto } from './create-attachment.dto';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Attachments')
 @Controller({ path: 'attachments', version: '1' })
@@ -32,6 +33,7 @@ export class AttachmentsController {
   constructor(private readonly attachmentsService: AttachmentsService) {}
 
   @Post()
+  @JsonFileUpload()
   @RequirePermission('evidence', 'create')
   @ApiOperation({
     summary: 'Upload an attachment to any supported entity',

@@ -36,6 +36,7 @@ import { AttachmentsService } from '../attachments/attachments.service';
 import { UploadTaskItemAttachmentDto } from './dto/upload-task-item-attachment.dto';
 import { AttachmentResponseDto } from '../tasks/dto/task-responses.dto';
 import { TaskItemAuditService } from './task-item-audit.service';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Task Management')
 @Controller({ path: 'task-management', version: '1' })
@@ -218,6 +219,7 @@ export class TaskManagementController {
   }
 
   @Post('attachments')
+  @JsonFileUpload()
   @ApiOperation({
     summary: 'Upload attachment to task item',
     description:

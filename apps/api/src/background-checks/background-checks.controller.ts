@@ -23,6 +23,7 @@ import { BackgroundCheckCustomService } from './background-check-custom.service'
 import { AttachCustomBackgroundCheckDto } from './dto/attach-custom-background-check.dto';
 import { RequestBackgroundCheckDto } from './dto/request-background-check.dto';
 import { BackgroundChecksService } from './background-checks.service';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Background Checks')
 @Controller({ path: 'people', version: '1' })
@@ -83,6 +84,7 @@ export class PeopleBackgroundChecksController {
   }
 
   @Post(':id/background-check/custom')
+  @JsonFileUpload()
   @HttpCode(200)
   @RequirePermission('member', 'update')
   @ApiOperation({ summary: 'Attach a custom background check for a member' })

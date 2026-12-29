@@ -24,6 +24,7 @@ import { OffboardingExportService } from './offboarding-export.service';
 import { CreateTemplateItemDto } from './dto/create-template-item.dto';
 import { UpdateTemplateItemDto } from './dto/update-template-item.dto';
 import { CompleteChecklistItemDto } from './dto/complete-checklist-item.dto';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('Offboarding Checklist')
 @Controller({ path: 'offboarding-checklist', version: '1' })
@@ -202,6 +203,7 @@ export class OffboardingChecklistController {
   }
 
   @Post('member/:memberId/item/:templateItemId/complete')
+  @JsonFileUpload()
   @RequirePermission('member', 'update')
   @ApiOperation({
     summary: 'Complete an offboarding checklist item',
@@ -244,6 +246,7 @@ export class OffboardingChecklistController {
   }
 
   @Post('member/:memberId/item/:templateItemId/evidence')
+  @JsonFileUpload()
   @RequirePermission('member', 'update')
   @ApiOperation({
     summary: 'Upload evidence for an offboarding checklist item',
@@ -305,6 +308,7 @@ export class OffboardingChecklistController {
   }
 
   @Post('member/:memberId/access-revocations/:vendorId')
+  @JsonFileUpload()
   @RequirePermission('member', 'update')
   @ApiOperation({
     summary: 'Mark vendor access as revoked',

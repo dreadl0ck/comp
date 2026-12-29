@@ -58,6 +58,12 @@ import {
   setupSSEHeaders,
   sanitizeErrorMessage,
 } from '../utils/sse-utils';
+import { JsonFileUpload, multipartLimits } from '../utils/body-limits';
+import { MAX_UPLOAD_BYTES } from '../uploads/upload-limits';
+import { TrustAccessTokenGuard } from './trust-access-token.guard';
+
+/** For trust portal visitors. */
+const MAX_EXTERNAL_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 @ApiTags('Questionnaire')
 @Controller({
@@ -159,6 +165,7 @@ export class QuestionnaireController {
   }
 
   @Post('parse')
+  @JsonFileUpload()
   @RequirePermission('questionnaire', 'read')
   @ApiOperation({ summary: 'Parse an uploaded questionnaire file' })
   @ApiConsumes('application/json')
@@ -293,6 +300,7 @@ export class QuestionnaireController {
   }
 
   @Post('upload-and-parse')
+  @JsonFileUpload()
   @RequirePermission('questionnaire', 'create')
   @ApiOperation({ summary: 'Upload and parse a questionnaire file' })
   @ApiConsumes('application/json')
@@ -318,7 +326,7 @@ export class QuestionnaireController {
   @Post('upload-and-parse/upload')
   @RequirePermission('questionnaire', 'create')
   @ApiOperation({ summary: 'Upload a questionnaire file and parse its questions' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', multipartLimits(MAX_UPLOAD_BYTES)))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -381,7 +389,7 @@ export class QuestionnaireController {
   @Post('parse/upload')
   @RequirePermission('questionnaire', 'create')
   @ApiOperation({ summary: 'Upload a questionnaire file and auto-answer with export' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', multipartLimits(MAX_UPLOAD_BYTES)))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -460,9 +468,9 @@ export class QuestionnaireController {
 
   @Post('parse/upload/token')
   @Public()
-  @UseGuards() // Override class-level guards — this endpoint uses token-based auth
+  @UseGuards(TrustAccessTokenGuard)
   @ApiOperation({ summary: 'Upload and auto-answer a questionnaire via trust portal token' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', multipartLimits(MAX_EXTERNAL_UPLOAD_BYTES)))
   @ApiConsumes('multipart/form-data')
   @ApiQuery({
     name: 'token',
@@ -539,6 +547,7 @@ export class QuestionnaireController {
   }
 
   @Post('answers/export')
+  @JsonFileUpload()
   @RequirePermission('questionnaire', 'read')
   @AuditRead()
   @ApiOperation({ summary: 'Export questionnaire answers' })
@@ -572,7 +581,7 @@ export class QuestionnaireController {
   @Post('answers/export/upload')
   @RequirePermission('questionnaire', 'create')
   @ApiOperation({ summary: 'Upload a questionnaire file and export auto-generated answers' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', multipartLimits(MAX_UPLOAD_BYTES)))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {

@@ -1,10 +1,9 @@
 import './config/load-env';
-import type { INestApplication } from '@nestjs/common';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import * as express from 'express';
 import helmet from 'helmet';
 import path from 'path';
 import { AppModule } from './app.module';
@@ -20,6 +19,7 @@ import { legacyMcpRoutes } from './auth/mcp-routes';
 import { auth, mcpConfig } from './auth/auth.server';
 import { toNodeHandler } from 'better-auth/node';
 import { originCheckMiddleware } from './auth/origin-check.middleware';
+import { bodyParserMiddleware } from './utils/body-limits';
 import { mkdirSync, writeFileSync, existsSync } from 'fs';
 
 declare module 'express-serve-static-core' {
@@ -28,7 +28,7 @@ declare module 'express-serve-static-core' {
   }
 }
 
-let app: INestApplication | null = null;
+let app: NestExpressApplication | null = null;
 
 function describeServer(baseUrl: string): string {
   if (baseUrl.includes('api.staging.trycomp.ai')) return 'Staging API Server';
@@ -42,9 +42,12 @@ async function bootstrap(): Promise<void> {
 
   // Disable body parser - required for better-auth NestJS integration
   // The library will re-add body parsers after handling auth routes
-  app = await NestFactory.create(AppModule, {
+  app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });
+
+  // One Traefik hop: `req.ip` is the address Traefik saw, not a client's claim.
+  app.set('trust proxy', 1);
 
   // Enable path-aware CORS with origin validation.
   // Comp extension origins are allowed only on explicitly supported routes.
@@ -83,55 +86,8 @@ async function bootstrap(): Promise<void> {
     app.use('/.well-known/oauth-protected-resource', toNodeHandler(auth));
   }
 
-  // STEP 4a: Configure body parser
-  // NOTE: Attachment uploads are sent as base64 in JSON, so request payloads are
-  // larger than the raw file size. Keep this above the user-facing max file size.
-  // IMPORTANT: Skip body parsing for /api/auth routes — better-auth needs the raw
-  // request stream to properly read the body (including OAuth callbackURL).
-  // Express-level middleware runs BEFORE NestJS module middleware, so without this
-  // skip, express.json() would consume the stream before better-auth's handler.
-  // Routes that need the exact request bytes for HMAC signature verification.
-  // Anything matched here gets `req.rawBody` populated; everything else uses
-  // the standard parser which discards the buffer to avoid keeping a 150MB
-  // copy of every JSON payload alive on the heap.
-  const RAW_BODY_PATHS = [
-    '/v1/security-penetration-tests/webhook',
-    '/security-penetration-tests/webhook',
-    '/v1/background-checks/webhook',
-    '/background-checks/webhook',
-    '/v1/billing/webhook',
-    '/billing/webhook',
-  ];
-  const needsRawBody = (req: express.Request): boolean =>
-    RAW_BODY_PATHS.some((p) => req.path.endsWith(p));
-
-  const jsonParserWithRaw = express.json({
-    limit: '150mb',
-    verify: (req, _res, buf) => {
-      (req as express.Request).rawBody = buf;
-    },
-  });
-  const jsonParser = express.json({ limit: '150mb' });
-  const urlencodedParser = express.urlencoded({
-    limit: '150mb',
-    extended: true,
-  });
-  app.use(
-    (
-      req: express.Request,
-      res: express.Response,
-      next: express.NextFunction,
-    ) => {
-      if (req.path.startsWith('/api/auth')) {
-        return next();
-      }
-      const parser = needsRawBody(req) ? jsonParserWithRaw : jsonParser;
-      parser(req, res, (err?: unknown) => {
-        if (err) return next(err);
-        urlencodedParser(req, res, next);
-      });
-    },
-  );
+  // STEP 4a: Small bodies are parsed here, larger ones after the route's guards.
+  app.use(bodyParserMiddleware());
 
   // STEP 4b: Enable global pipes and filters
   app.useGlobalPipes(

@@ -28,6 +28,7 @@ import { ProcessDocumentsDto } from './dto/process-documents.dto';
 import { DeleteManualAnswerDto } from './dto/delete-manual-answer.dto';
 import { DeleteAllManualAnswersDto } from './dto/delete-all-manual-answers.dto';
 import { SaveManualAnswerDto } from './dto/save-manual-answer.dto';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @Controller({ path: 'knowledge-base', version: '1' })
 @ApiTags('Knowledge Base')
@@ -74,6 +75,7 @@ export class KnowledgeBaseController {
   // from the authenticated request context via @OrganizationId.
 
   @Post('documents/upload')
+  @JsonFileUpload()
   @RequirePermission('questionnaire', 'create')
   @ApiOperation({ summary: 'Upload a knowledge base document' })
   @ApiConsumes('application/json')
