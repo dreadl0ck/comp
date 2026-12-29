@@ -1,6 +1,19 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InviteMembersModal } from './InviteMembersModal';
+
+// Radix measures its checkbox and list; jsdom has no layout.
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
+Element.prototype.scrollIntoView = vi.fn();
 
 // Mock server actions
 vi.mock('../actions/addEmployeeWithoutInvite', () => ({
@@ -32,6 +45,7 @@ vi.mock('@/lib/api-client', () => ({
 describe('InviteMembersModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockApiGet.mockReset();
   });
 
   it('fetches and displays custom roles alongside built-in roles', async () => {
@@ -49,7 +63,7 @@ describe('InviteMembersModal', () => {
         open={true}
         onOpenChange={vi.fn()}
         organizationId="org_123"
-        allowedBuiltInRoles={['admin', 'auditor', 'employee', 'contractor']}
+        assignableRoles={['admin', 'auditor', 'employee', 'contractor']}
       />,
     );
 
@@ -65,7 +79,7 @@ describe('InviteMembersModal', () => {
         open={false}
         onOpenChange={vi.fn()}
         organizationId="org_123"
-        allowedBuiltInRoles={['admin', 'auditor', 'employee', 'contractor']}
+        assignableRoles={['admin', 'auditor', 'employee', 'contractor']}
       />,
     );
 
@@ -80,7 +94,7 @@ describe('InviteMembersModal', () => {
         open={true}
         onOpenChange={vi.fn()}
         organizationId="org_123"
-        allowedBuiltInRoles={['admin', 'auditor', 'employee', 'contractor']}
+        assignableRoles={['admin', 'auditor', 'employee', 'contractor']}
       />,
     );
 
@@ -98,10 +112,41 @@ describe('InviteMembersModal', () => {
         open={true}
         onOpenChange={vi.fn()}
         organizationId="org_123"
-        allowedBuiltInRoles={['admin', 'auditor']}
+        assignableRoles={['admin', 'auditor']}
       />,
     );
 
     expect(screen.getByText('Invite')).toBeInTheDocument();
+  });
+
+  it('offers only the roles the signed-in member may give', async () => {
+    mockApiGet.mockResolvedValue({
+      data: {
+        customRoles: [
+          { id: 'role_1', name: 'Reader', permissions: { control: ['read'] } },
+          { id: 'role_2', name: 'Compliance lead', permissions: { control: ['update'] } },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <InviteMembersModal
+          open={true}
+          onOpenChange={vi.fn()}
+          organizationId="org_123"
+          assignableRoles={['employee', 'contractor', 'Reader']}
+        />
+      </SWRConfig>,
+    );
+
+    await user.click(screen.getByRole('combobox'));
+
+    expect(await screen.findByText('Reader')).toBeInTheDocument();
+    expect(screen.getByText('Employee')).toBeInTheDocument();
+    expect(screen.getByText('Contractor')).toBeInTheDocument();
+    for (const role of ['Admin', 'Auditor', 'Compliance lead']) {
+      expect(screen.queryByText(role)).not.toBeInTheDocument();
+    }
   });
 });

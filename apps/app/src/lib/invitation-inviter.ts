@@ -33,6 +33,23 @@ export async function isInviterEntitled(invitation: PendingInvitation): Promise<
   });
   if (!member) return false;
 
+  const { mayAssign } = await createRoleCheck({ organizationId, memberRole: member.role });
+  return mayAssign(parseRolesString(invitation.role));
+}
+
+/** The built-in and custom roles a member may give to someone it invites. */
+export async function getAssignableRoles(params: RoleCheckParams): Promise<string[]> {
+  const { roles, mayAssign } = await createRoleCheck(params);
+  return roles.filter((role) => mayAssign([role]));
+}
+
+interface RoleCheckParams {
+  organizationId: string;
+  /** Comma-separated roles of the member who assigns. */
+  memberRole: string;
+}
+
+async function createRoleCheck({ organizationId, memberRole }: RoleCheckParams) {
   const customRoles = await db.organizationRole.findMany({
     where: { organizationId },
     select: { name: true, permissions: true },
@@ -43,7 +60,7 @@ export async function isInviterEntitled(invitation: PendingInvitation): Promise<
   }
   Object.assign(rolePermissions, BUILT_IN_ROLE_PERMISSIONS);
 
-  const assignerRoles = parseRolesString(member.role);
+  const assignerRoles = parseRolesString(memberRole);
   const assignerPermissions: RolePermissions = {};
   for (const role of assignerRoles) {
     if (!Object.hasOwn(rolePermissions, role)) continue;
@@ -52,12 +69,8 @@ export async function isInviterEntitled(invitation: PendingInvitation): Promise<
     }
   }
 
-  return (
-    roleAssignmentError({
-      targetRoles: parseRolesString(invitation.role),
-      assignerRoles,
-      assignerPermissions,
-      rolePermissions,
-    }) === null
-  );
+  const mayAssign = (targetRoles: string[]) =>
+    roleAssignmentError({ targetRoles, assignerRoles, assignerPermissions, rolePermissions }) ===
+    null;
+  return { roles: Object.keys(rolePermissions), mayAssign };
 }

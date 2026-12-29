@@ -1,7 +1,6 @@
 'use client';
 
 import { api } from '@/lib/api-client';
-import type { Role } from '@db';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2, PlusCircle, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -35,7 +34,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@trycompai/ui/tabs';
 import { MultiRoleCombobox } from './MultiRoleCombobox';
 
 // --- Constants for Roles ---
-const BUILT_IN_SELECTABLE_ROLES: Role[] = ['admin', 'auditor', 'employee', 'contractor'];
+const BUILT_IN_SELECTABLE_ROLES = ['admin', 'auditor', 'employee', 'contractor'];
 const DEFAULT_ROLES: string[] = [];
 
 const isAllowedRole = (role: string, allowedRoles: string[]): boolean => {
@@ -78,14 +77,15 @@ interface InviteMembersModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizationId: string;
-  allowedBuiltInRoles: Role[];
+  /** Built-in and custom roles the signed-in member may give. */
+  assignableRoles: string[];
 }
 
 export function InviteMembersModal({
   open,
   onOpenChange,
   organizationId,
-  allowedBuiltInRoles,
+  assignableRoles,
 }: InviteMembersModalProps) {
   const router = useRouter();
   const [mode, setMode] = useState<'manual' | 'csv'>('manual');
@@ -100,11 +100,11 @@ export function InviteMembersModal({
       return res.data?.customRoles ?? [];
     },
   );
-  const customRoles = customRolesData ?? [];
+  const customRoles = (customRolesData ?? []).filter((role) => assignableRoles.includes(role.name));
   const customRoleNames = customRoles.map((r) => r.name);
 
   const normalizedAllowedRoles = [
-    ...(allowedBuiltInRoles.length > 0 ? allowedBuiltInRoles : BUILT_IN_SELECTABLE_ROLES),
+    ...BUILT_IN_SELECTABLE_ROLES.filter((role) => assignableRoles.includes(role)),
     ...customRoleNames,
   ];
   const formSchema = useMemo(
