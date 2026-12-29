@@ -4,6 +4,8 @@ const { mockDb } = vi.hoisted(() => ({
   mockDb: {
     invitation: { findFirst: vi.fn(), update: vi.fn() },
     member: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    user: { findUnique: vi.fn() },
+    organizationRole: { findMany: vi.fn() },
   },
 }));
 
@@ -34,6 +36,17 @@ const accept = (emailVerified: boolean) => {
   });
 };
 
+interface Members {
+  inviter: { role: string } | null;
+  invitee?: { id: string; role: string; deactivated: boolean; offboardDate: Date | null };
+}
+
+function setMembers({ inviter, invitee }: Members) {
+  mockDb.member.findFirst.mockImplementation(async ({ where }: { where: { userId: string } }) =>
+    where.userId === 'usr_inviter' ? inviter : (invitee ?? null),
+  );
+}
+
 describe('completeInvitation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -41,9 +54,13 @@ describe('completeInvitation', () => {
       id: 'inv_1',
       role: 'admin',
       organizationId: 'org_1',
+      inviterId: 'usr_inviter',
+      createdAt: new Date('2026-06-02'),
       organization: { id: 'org_1', name: 'Org' },
     });
-    mockDb.member.findFirst.mockResolvedValue(null);
+    mockDb.user.findUnique.mockResolvedValue({ role: 'user' });
+    mockDb.organizationRole.findMany.mockResolvedValue([]);
+    setMembers({ inviter: { role: 'admin' } });
     mockDb.member.create.mockResolvedValue({ id: 'mem_1' });
   });
 
@@ -63,5 +80,44 @@ describe('completeInvitation', () => {
     expect(mockDb.member.create).not.toHaveBeenCalled();
     expect(mockDb.member.update).not.toHaveBeenCalled();
     expect(mockDb.invitation.update).not.toHaveBeenCalled();
+  });
+
+  it('only looks for unexpired invitations', async () => {
+    await accept(true);
+
+    expect(mockDb.invitation.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ expiresAt: { gt: expect.any(Date) } }),
+      }),
+    );
+  });
+
+  it.each([
+    ['an auditor', { role: 'auditor' }],
+    ['someone who left', null],
+  ])('refuses an admin invitation from %s', async (_who, inviter) => {
+    setMembers({ inviter });
+
+    await expect(accept(true)).rejects.toThrow('no longer valid');
+    expect(mockDb.member.create).not.toHaveBeenCalled();
+  });
+
+  it('does not bring back a member with an invitation from before the offboarding', async () => {
+    const invitee = {
+      id: 'mem_1',
+      role: 'employee',
+      deactivated: true,
+      offboardDate: new Date('2026-06-03'),
+    };
+    setMembers({ inviter: { role: 'admin' }, invitee });
+    await expect(accept(true)).rejects.toThrow('expired');
+    expect(mockDb.member.update).not.toHaveBeenCalled();
+
+    setMembers({
+      inviter: { role: 'admin' },
+      invitee: { ...invitee, offboardDate: new Date('2026-06-01') },
+    });
+    await accept(true);
+    expect(mockDb.member.update).toHaveBeenCalled();
   });
 });

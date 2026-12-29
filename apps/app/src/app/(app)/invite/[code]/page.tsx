@@ -52,7 +52,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
     );
   }
 
-  if (invitation.status !== 'pending') {
+  if (invitation.status !== 'pending' || invitation.expiresAt <= new Date()) {
     // Check if the current user is a member of this organization
     // If so, this means they just accepted the invite and we should redirect them
     const membership = await db.member.findFirst({

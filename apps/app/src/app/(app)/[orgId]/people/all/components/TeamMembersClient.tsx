@@ -309,10 +309,11 @@ export function TeamMembersClient({
 
     try {
       // Use authClient directly
-      await authClient.organization.updateMemberRole({
+      const { error } = await authClient.organization.updateMemberRole({
         memberId: memberId,
         role: rolesArray, // Pass the array of roles
       });
+      if (error) throw new Error(error.message ?? 'Failed to update member roles');
       toast.success('Member roles updated successfully.');
       router.refresh(); // Revalidate data
     } catch (error) {

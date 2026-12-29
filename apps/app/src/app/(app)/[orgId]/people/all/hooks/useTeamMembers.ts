@@ -89,10 +89,11 @@ export function useTeamMembers({
 
   const updateMemberRole = useCallback(
     async (memberId: string, roles: Role[]) => {
-      await authClient.organization.updateMemberRole({
+      const { error } = await authClient.organization.updateMemberRole({
         memberId,
         role: roles,
       });
+      if (error) throw new Error(error.message ?? 'Failed to update member roles');
       await mutate();
     },
     [mutate],

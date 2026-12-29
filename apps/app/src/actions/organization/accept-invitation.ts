@@ -1,6 +1,7 @@
 'use server';
 
 import { createTrainingVideoEntries } from '@/lib/db/employee';
+import { isInviterEntitled } from '@/lib/invitation-inviter';
 import { mergeRoleStrings, normalizeRoleString } from '@/lib/permissions';
 import { auth } from '@/utils/auth';
 import { db } from '@db/server';
@@ -16,6 +17,7 @@ async function validateInviteCode(inviteCode: string, invitedEmail: string) {
       status: 'pending',
       email: invitedEmail,
       id: inviteCode,
+      expiresAt: { gt: new Date() },
     },
     include: {
       organization: {
@@ -69,6 +71,11 @@ export const completeInvitation = authActionClientWithoutOrg
         if (!invitation) {
           throw new Error('Invitation either used or expired');
         }
+        if (!(await isInviterEntitled(invitation))) {
+          throw new Error(
+            'This invitation is no longer valid. Ask an administrator for a new one.',
+          );
+        }
 
         const existingMembership = await db.member.findFirst({
           where: {
@@ -87,18 +94,20 @@ export const completeInvitation = authActionClientWithoutOrg
           //   untouched, so promoting e.g. an employee to admin via an invite
           //   never granted app access and the user hit "Access Denied".
           if (existingMembership.deactivated) {
+            const { offboardDate } = existingMembership;
+            if (offboardDate && invitation.createdAt <= offboardDate) {
+              throw new Error('Invitation either used or expired');
+            }
             await db.member.update({
               where: { id: existingMembership.id },
               data: {
                 deactivated: false,
+                isActive: true,
                 role: invitation.role,
               },
             });
           } else {
-            const mergedRole = mergeRoleStrings(
-              existingMembership.role,
-              invitation.role,
-            );
+            const mergedRole = mergeRoleStrings(existingMembership.role, invitation.role);
             if (mergedRole !== normalizeRoleString(existingMembership.role)) {
               await db.member.update({
                 where: { id: existingMembership.id },
