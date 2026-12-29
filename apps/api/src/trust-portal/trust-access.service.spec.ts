@@ -484,48 +484,6 @@ describe('TrustAccessService resendAccessGrantEmail NDA copy', () => {
       data: expect.objectContaining({ accessTokenExpiresAt: grantExpiresAt }),
     });
   });
-
-  it('answers the same with and without a grant, and never with the link', async () => {
-    mockDb.trustAccessGrant.findFirst.mockResolvedValue(null);
-    const without = await service.reclaimAccess('acme-security', 'a@b.com');
-    await settle();
-    expect(emailService.sendAccessReclaimEmail).not.toHaveBeenCalled();
-
-    mockDb.trustAccessGrant.findFirst.mockResolvedValue({
-      id: 'tag_1',
-      expiresAt: new Date(Date.now() + 1000),
-      accessToken: 'live-token',
-      accessTokenExpiresAt: new Date(Date.now() + 1000),
-      accessRequest: { name: 'A', organization: { name: 'Acme Security' } },
-    });
-    emailService.sendAccessReclaimEmail.mockRejectedValueOnce(
-      new Error('mail server unavailable'),
-    );
-    const withGrant = await service.reclaimAccess('acme-security', 'a@b.com');
-    await settle();
-
-    expect(withGrant).toEqual(without);
-    expect(JSON.stringify(withGrant)).not.toContain('access/token');
-    expect(emailService.sendAccessReclaimEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        accessLink: 'https://portal.example.com/access/token',
-      }),
-    );
-  });
-
-  it.each([['draft'], [undefined]])(
-    'does not publish a portal that is %s',
-    async (status) => {
-      mockDb.trust.findUnique.mockResolvedValue(
-        status ? { organizationId: 'org_1', status } : null,
-      );
-      mockDb.trust.findFirst.mockResolvedValue(null);
-
-      await expect(service.getFaqs('acme-security')).rejects.toThrow(
-        'Trust site not found',
-      );
-    },
-  );
 });
 
 describe('TrustAccessService signNda NDA copy', () => {
@@ -650,6 +608,48 @@ describe('TrustAccessService reclaimAccess token rotation', () => {
       data: expect.objectContaining({ accessTokenExpiresAt: grantExpiresAt }),
     });
   });
+
+  it('answers the same with and without a grant, and never with the link', async () => {
+    mockDb.trustAccessGrant.findFirst.mockResolvedValue(null);
+    const without = await service.reclaimAccess('acme-security', 'a@b.com');
+    await settle();
+    expect(emailService.sendAccessReclaimEmail).not.toHaveBeenCalled();
+
+    mockDb.trustAccessGrant.findFirst.mockResolvedValue({
+      id: 'tag_1',
+      expiresAt: new Date(Date.now() + 1000),
+      accessToken: 'live-token',
+      accessTokenExpiresAt: new Date(Date.now() + 1000),
+      accessRequest: { name: 'A', organization: { name: 'Acme Security' } },
+    });
+    emailService.sendAccessReclaimEmail.mockRejectedValueOnce(
+      new Error('mail server unavailable'),
+    );
+    const withGrant = await service.reclaimAccess('acme-security', 'a@b.com');
+    await settle();
+
+    expect(withGrant).toEqual(without);
+    expect(JSON.stringify(withGrant)).not.toContain('access/token');
+    expect(emailService.sendAccessReclaimEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accessLink: 'https://portal.example.com/access/token',
+      }),
+    );
+  });
+
+  it.each([['draft'], [undefined]])(
+    'does not publish a portal that is %s',
+    async (status) => {
+      mockDb.trust.findUnique.mockResolvedValue(
+        status ? { organizationId: 'org_1', status } : null,
+      );
+      mockDb.trust.findFirst.mockResolvedValue(null);
+
+      await expect(service.getFaqs('acme-security')).rejects.toThrow(
+        'Trust site not found',
+      );
+    },
+  );
 });
 
 describe('TrustAccessService access request notification', () => {
