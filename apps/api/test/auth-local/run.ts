@@ -53,7 +53,7 @@ writeFileSync(
 
 async function command(
   args: string[],
-  options: { input?: string; childEnv?: typeof env } = {},
+  options: { input?: string; childEnv?: NodeJS.ProcessEnv } = {},
 ) {
   const child = Bun.spawn(args, {
     cwd,

@@ -26,5 +26,6 @@
       "@db": ["./prisma/index"]
     },
     "jsx": "react-jsx"
-  }
+  },
+  "exclude": ["node_modules", "dist", "test/auth-local"]
 }

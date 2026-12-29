@@ -22,7 +22,10 @@ for (const [label, change] of [
     const child = Bun.spawn(
       [process.execPath, '--no-env-file', 'test/auth-local/prisma.config.ts'],
       {
-        env: { ...clean, E2E_RUN_ID: id, E2E_DATABASE_URL: valid, ...change },
+        env: Object.assign(
+          { ...clean, E2E_RUN_ID: id, E2E_DATABASE_URL: valid },
+          change,
+        ),
         stdout: 'pipe',
         stderr: 'pipe',
       },

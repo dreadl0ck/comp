@@ -221,6 +221,6 @@
         "test:auth-local": "bun --no-env-file test/auth-local/run.ts",
         "test:auth-local:guards": "bun --no-env-file test --max-concurrency 1 test/auth-local/safety.test.ts",
         "test:watch": "jest --watch",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit && tsc -p test/auth-local"
     }
 }

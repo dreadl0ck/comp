@@ -24,7 +24,7 @@ const violations: string[] = [];
 globalThis.fetch = (() => {
   violations.push('Unexpected server fetch');
   throw new Error('Outbound server fetch forbidden in auth-local');
-}) as typeof fetch;
+}) as unknown as typeof fetch;
 const { auth } = await import('../../src/auth/auth.server');
 const { db } = await import('../../prisma');
 const origin = process.env.BASE_URL!;
