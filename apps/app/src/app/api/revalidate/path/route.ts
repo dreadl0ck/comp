@@ -6,7 +6,7 @@ export async function POST(request: NextRequest) {
   try {
     const { path, type, secret } = await request.json();
 
-    if (secret !== env.REVALIDATION_SECRET) {
+    if (!env.REVALIDATION_SECRET || secret !== env.REVALIDATION_SECRET) {
       return NextResponse.json({ message: 'Invalid secret' }, { status: 401 });
     }
 

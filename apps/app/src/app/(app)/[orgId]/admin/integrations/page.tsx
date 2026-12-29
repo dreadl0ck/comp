@@ -1,7 +1,8 @@
 'use client';
 
 import { api } from '@/lib/api-client';
-import { decrypt, type EncryptedData } from '@/lib/encryption';
+import { decryptCredential } from '@/actions/decrypt-credential';
+import type { EncryptedData } from '@/lib/encryption';
 import {
   Button,
   Card,
@@ -34,9 +35,9 @@ async function decryptIntegrations(integrations: ApiIntegration[]): Promise<Inte
 
       try {
         const [decryptedClientId, decryptedClientSecret] = await Promise.all([
-          decrypt(integration.encryptedClientId),
+          decryptCredential(integration.encryptedClientId),
           integration.encryptedClientSecret
-            ? decrypt(integration.encryptedClientSecret)
+            ? decryptCredential(integration.encryptedClientSecret)
             : Promise.resolve(undefined),
         ]);
 

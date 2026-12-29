@@ -22,7 +22,8 @@ import Image from 'next/image';
 import { useCallback, useState } from 'react';
 import useSWR from 'swr';
 
-import { decrypt, type EncryptedData } from '@/lib/encryption';
+import { decryptCredential } from '@/actions/decrypt-credential';
+import type { EncryptedData } from '@/lib/encryption';
 
 interface AdditionalOAuthSetting {
   id: string;
@@ -82,8 +83,8 @@ function IntegrationCard({
     setIsDecrypting(true);
     try {
       const [id, secret] = await Promise.all([
-        decrypt(integration.encryptedClientId),
-        decrypt(integration.encryptedClientSecret),
+        decryptCredential(integration.encryptedClientId),
+        decryptCredential(integration.encryptedClientSecret),
       ]);
       setDecryptedClientId(id);
       setDecryptedClientSecret(secret);

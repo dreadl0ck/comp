@@ -6,6 +6,8 @@ import { authActionClientWithoutOrg } from '@/actions/safe-action';
 import { steps } from '@/app/(app)/setup/lib/constants';
 import { createFleetLabelForOrg } from '@/trigger/tasks/device/create-fleet-label-for-org';
 import { onboardOrganization as onboardOrganizationTask } from '@/trigger/tasks/onboarding/onboard-organization';
+import { hasPermission } from '@/lib/permissions';
+import { resolveUserPermissions } from '@/lib/permissions.server';
 import { auth } from '@/utils/auth';
 import { db } from '@db/server';
 import { tasks } from '@trigger.dev/sdk';
@@ -73,6 +75,14 @@ export const completeOnboarding = authActionClientWithoutOrg
       });
 
       if (!member) {
+        return {
+          success: false,
+          error: 'Access denied',
+        };
+      }
+
+      const permissions = await resolveUserPermissions(member.role, parsedInput.organizationId);
+      if (!hasPermission(permissions, 'organization', 'update')) {
         return {
           success: false,
           error: 'Access denied',

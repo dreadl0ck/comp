@@ -25,7 +25,14 @@ export async function GET(
     // taskId is actually a run ID (starts with 'run_')
     const run = await runs.retrieve(taskId);
 
-    if (!run) {
+    // Runs are not stored per organization; the payload names the one it is for.
+    const payload: unknown = run?.payload;
+    const isOwnRun =
+      typeof payload === 'object' &&
+      payload !== null &&
+      'organizationId' in payload &&
+      payload.organizationId === session.session.activeOrganizationId;
+    if (!isOwnRun) {
       return NextResponse.json({ error: 'Run not found' }, { status: 404 });
     }
 

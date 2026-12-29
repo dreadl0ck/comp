@@ -1,4 +1,4 @@
-import { auth as betterAuth } from '@/utils/auth';
+import { requireApiPermission } from '@/lib/permissions.server';
 import { auth } from '@trigger.dev/sdk';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -10,13 +10,8 @@ const ALLOWED_TASK_IDS = [
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await betterAuth.api.getSession({
-      headers: req.headers,
-    });
-
-    if (!session?.session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const permission = await requireApiPermission(req, 'questionnaire', 'update');
+    if (permission instanceof NextResponse) return permission;
 
     const body = await req.json();
     const taskId = body?.taskId;
