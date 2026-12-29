@@ -996,13 +996,11 @@ describe('PoliciesController', () => {
 
   describe('acceptPolicyChanges', () => {
     it('should call policiesService.acceptChanges with correct params', async () => {
-      const body = { approverId: 'mem_123', comment: 'Looks good' };
       const mockResult = { accepted: true };
       mockPoliciesService.acceptChanges.mockResolvedValue(mockResult);
 
       const result = await controller.acceptPolicyChanges(
         'pol_1',
-        body,
         orgId,
         mockAuthContext,
       );
@@ -1010,7 +1008,6 @@ describe('PoliciesController', () => {
       expect(policiesService.acceptChanges).toHaveBeenCalledWith(
         'pol_1',
         orgId,
-        body,
         'usr_123',
       );
       expect(result.data).toEqual(mockResult);
@@ -1019,13 +1016,11 @@ describe('PoliciesController', () => {
 
   describe('denyPolicyChanges', () => {
     it('should call policiesService.denyChanges with correct params', async () => {
-      const body = { approverId: 'mem_123', comment: 'Needs revision' };
       const mockResult = { denied: true };
       mockPoliciesService.denyChanges.mockResolvedValue(mockResult);
 
       const result = await controller.denyPolicyChanges(
         'pol_1',
-        body,
         orgId,
         mockAuthContext,
       );
@@ -1033,7 +1028,7 @@ describe('PoliciesController', () => {
       expect(policiesService.denyChanges).toHaveBeenCalledWith(
         'pol_1',
         orgId,
-        body,
+        'usr_123',
       );
       expect(result.data).toEqual(mockResult);
     });

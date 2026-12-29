@@ -1439,14 +1439,12 @@ export class PoliciesController {
   @ApiExtension('x-speakeasy-mcp', { name: 'accept-policy-changes' })
   async acceptPolicyChanges(
     @Param('id') id: string,
-    @Body() body: { approverId: string; comment?: string },
     @OrganizationId() organizationId: string,
     @AuthContext() authContext: AuthContextType,
   ) {
     const data = await this.policiesService.acceptChanges(
       id,
       organizationId,
-      body,
       authContext.userId,
     );
 
@@ -1468,14 +1466,13 @@ export class PoliciesController {
   @ApiParam(POLICY_PARAMS.policyId)
   async denyPolicyChanges(
     @Param('id') id: string,
-    @Body() body: { approverId: string; comment?: string },
     @OrganizationId() organizationId: string,
     @AuthContext() authContext: AuthContextType,
   ) {
     const data = await this.policiesService.denyChanges(
       id,
       organizationId,
-      body,
+      authContext.userId,
     );
 
     return {

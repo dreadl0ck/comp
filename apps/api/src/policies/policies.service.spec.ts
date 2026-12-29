@@ -696,21 +696,20 @@ describe('PoliciesService', () => {
       };
       db.policy.findUnique.mockResolvedValueOnce(buildPendingPolicy());
       db.policyVersion.findUnique.mockResolvedValueOnce(pendingVersion);
-      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_caller' });
+      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_approver' });
       db.member.findMany.mockResolvedValueOnce([]);
       mockTransactionTx();
 
       const result = await service.acceptChanges(
         'pol_1',
         'org_abc',
-        { approverId: 'mem_approver' },
         'usr_caller',
       );
 
       expect(result).toEqual({ versionId: 'ver_1', version: 2, members: [] });
       expect(db.policyVersion.update).toHaveBeenCalledWith({
         where: { id: 'ver_1' },
-        data: { publishedById: 'mem_caller' },
+        data: { publishedById: 'mem_approver' },
       });
       const policyUpdateArg = db.policy.update.mock.calls[0][0];
       expect(policyUpdateArg.data.status).toBe('published');
@@ -730,50 +729,19 @@ describe('PoliciesService', () => {
         version: 2,
         content: [{ type: 'paragraph' }],
       });
-      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_caller' });
+      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_approver' });
       db.member.findMany.mockResolvedValueOnce([]);
       mockTransactionTx();
 
       await service.acceptChanges(
         'pol_1',
         'org_abc',
-        { approverId: 'mem_approver' },
         'usr_caller',
       );
 
       expect(db.policy.update.mock.invocationCallOrder[0]).toBeLessThan(
         db.policyVersion.update.mock.invocationCallOrder[0],
       );
-    });
-
-    it('succeeds when called via session impersonation — caller userId differs from approverId', async () => {
-      // Simulates an admin impersonating the assigned approver:
-      // the impersonated session's userId belongs to the approver, but
-      // the authorization check only requires the body-supplied approverId
-      // to match policy.approverId — which it does.
-      const pendingVersion = {
-        id: 'ver_1',
-        version: 2,
-        content: [],
-      };
-      db.policy.findUnique.mockResolvedValueOnce(buildPendingPolicy());
-      db.policyVersion.findUnique.mockResolvedValueOnce(pendingVersion);
-      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_impersonated' });
-      db.member.findMany.mockResolvedValueOnce([]);
-      mockTransactionTx();
-
-      const result = await service.acceptChanges(
-        'pol_1',
-        'org_abc',
-        { approverId: 'mem_approver' },
-        'usr_impersonated',
-      );
-
-      expect(result).toEqual({ versionId: 'ver_1', version: 2, members: [] });
-      expect(db.policyVersion.update).toHaveBeenCalledWith({
-        where: { id: 'ver_1' },
-        data: { publishedById: 'mem_impersonated' },
-      });
     });
 
     it('returns the compliance members who must re-acknowledge the new version, with notificationType', async () => {
@@ -796,7 +764,7 @@ describe('PoliciesService', () => {
         }),
       );
       db.policyVersion.findUnique.mockResolvedValueOnce(pendingVersion);
-      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_caller' });
+      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_approver' });
       db.member.findMany.mockResolvedValueOnce([
         {
           id: 'mem_signed',
@@ -816,7 +784,6 @@ describe('PoliciesService', () => {
       const result = await service.acceptChanges(
         'pol_1',
         orgId,
-        { approverId: 'mem_approver' },
         'usr_caller',
       );
 
@@ -861,14 +828,13 @@ describe('PoliciesService', () => {
         version: 3,
         content: [{ type: 'paragraph' }],
       });
-      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_caller' });
+      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_approver' });
       db.member.findMany.mockResolvedValueOnce([]);
       mockTransactionTx();
 
       await service.acceptChanges(
         'pol_1',
         orgId,
-        { approverId: 'mem_approver' },
         'usr_caller',
       );
 
@@ -879,11 +845,15 @@ describe('PoliciesService', () => {
       );
     });
 
-    it('rejects when the body approverId does not match the assigned approver', async () => {
+    it.each([
+      ['another member', 'usr_other', { id: 'mem_other' }],
+      ['an API key', undefined, null],
+    ])('rejects %s', async (_who, userId, member) => {
       db.policy.findUnique.mockResolvedValueOnce(buildPendingPolicy());
+      if (userId) db.member.findFirst.mockResolvedValueOnce(member);
 
       await expect(
-        service.acceptChanges('pol_1', 'org_abc', { approverId: 'mem_wrong' }),
+        service.acceptChanges('pol_1', 'org_abc', userId),
       ).rejects.toThrow(/only the assigned approver/i);
 
       expect(db.$transaction).not.toHaveBeenCalled();
@@ -900,9 +870,10 @@ describe('PoliciesService', () => {
       };
       db.policy.findUnique.mockResolvedValueOnce(stalePolicy);
       db.policy.update.mockResolvedValueOnce({ ...stalePolicy, approverId: null });
+      db.member.findFirst.mockResolvedValueOnce({ id: approverId });
 
       await expect(
-        service.acceptChanges('pol_1', orgId, { approverId }),
+        service.acceptChanges('pol_1', orgId, 'usr_caller'),
       ).rejects.toThrow(/no pending changes/i);
 
       expect(db.policy.update).toHaveBeenCalledWith({
@@ -923,14 +894,43 @@ describe('PoliciesService', () => {
       db.policy.findUnique.mockResolvedValueOnce(cleanPolicy);
 
       await expect(
-        service.acceptChanges('pol_1', orgId, { approverId: 'mem_x' }),
+        service.acceptChanges('pol_1', orgId, 'usr_caller'),
       ).rejects.toThrow(/no pending version/i);
 
       expect(db.policy.update).not.toHaveBeenCalled();
     });
   });
 
+  describe('setActiveVersion', () => {
+    it('does not publish a version that waits for approval', async () => {
+      db.policy.findUnique.mockResolvedValueOnce({
+        id: 'pol_1',
+        pendingVersionId: 'ver_1',
+        approverId: 'mem_approver',
+      });
+
+      await expect(
+        service.setActiveVersion('pol_1', 'ver_1', 'org_abc'),
+      ).rejects.toThrow(/pending approval/i);
+      expect(db.policy.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('denyChanges', () => {
+    it('rejects anyone but the assigned approver', async () => {
+      db.policy.findUnique.mockResolvedValueOnce({
+        id: 'pol_1',
+        pendingVersionId: 'ver_1',
+        approverId: 'mem_approver',
+      });
+      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_other' });
+
+      await expect(
+        service.denyChanges('pol_1', 'org_abc', 'usr_other'),
+      ).rejects.toThrow(/only the assigned approver/i);
+      expect(db.policy.update).not.toHaveBeenCalled();
+    });
+
     it('reverts to draft on a successful deny when never published', async () => {
       db.policy.findUnique.mockResolvedValueOnce({
         id: 'pol_1',
@@ -941,9 +941,12 @@ describe('PoliciesService', () => {
       });
       db.policy.update.mockResolvedValueOnce({});
 
-      const result = await service.denyChanges('pol_1', 'org_abc', {
-        approverId: 'mem_approver',
-      });
+      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_approver' });
+      const result = await service.denyChanges(
+        'pol_1',
+        'org_abc',
+        'usr_caller',
+      );
 
       expect(result).toEqual({ status: 'draft' });
       expect(db.policy.update).toHaveBeenCalledWith({
@@ -966,9 +969,12 @@ describe('PoliciesService', () => {
       });
       db.policy.update.mockResolvedValueOnce({});
 
-      const result = await service.denyChanges('pol_1', 'org_abc', {
-        approverId: 'mem_approver',
-      });
+      db.member.findFirst.mockResolvedValueOnce({ id: 'mem_approver' });
+      const result = await service.denyChanges(
+        'pol_1',
+        'org_abc',
+        'usr_caller',
+      );
 
       expect(result).toEqual({ status: 'published' });
     });
@@ -986,7 +992,7 @@ describe('PoliciesService', () => {
       db.policy.update.mockResolvedValueOnce({ ...stalePolicy, approverId: null });
 
       await expect(
-        service.denyChanges('pol_1', orgId, { approverId }),
+        service.denyChanges('pol_1', orgId, 'usr_caller'),
       ).rejects.toThrow(/no pending changes/i);
 
       expect(db.policy.update).toHaveBeenCalledWith({

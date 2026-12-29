@@ -1198,6 +1198,11 @@ export class PoliciesService {
         'Another version is already pending approval',
       );
     }
+    if (policy.pendingVersionId && policy.approverId) {
+      throw new BadRequestException(
+        'This version is pending approval. The assigned approver has to accept it.',
+      );
+    }
 
     const version = await db.policyVersion.findUnique({
       where: { id: versionId },
@@ -1311,7 +1316,6 @@ export class PoliciesService {
   async acceptChanges(
     policyId: string,
     organizationId: string,
-    dto: { approverId: string; comment?: string },
     userId?: string,
   ) {
     const policy = await db.policy.findUnique({
@@ -1322,9 +1326,12 @@ export class PoliciesService {
       throw new NotFoundException(`Policy with ID ${policyId} not found`);
     }
 
+    // The approver is whoever is signed in, never a value from the request.
+    const memberId = await this.getMemberId(organizationId, userId);
+
     if (!policy.pendingVersionId) {
       if (policy.approverId) {
-        if (policy.approverId !== dto.approverId) {
+        if (policy.approverId !== memberId) {
           throw new BadRequestException(
             'Only the assigned approver can accept changes',
           );
@@ -1340,7 +1347,7 @@ export class PoliciesService {
       throw new BadRequestException('No pending version to approve');
     }
 
-    if (policy.approverId !== dto.approverId) {
+    if (!memberId || policy.approverId !== memberId) {
       throw new BadRequestException(
         'Only the assigned approver can accept changes',
       );
@@ -1353,8 +1360,6 @@ export class PoliciesService {
     if (!version) {
       throw new NotFoundException('Pending version not found');
     }
-
-    const memberId = await this.getMemberId(organizationId, userId);
 
     await db.$transaction(async (tx) => {
       // Publish the pending version. Policy row first, then the version row —
@@ -1428,7 +1433,7 @@ export class PoliciesService {
   async denyChanges(
     policyId: string,
     organizationId: string,
-    dto: { approverId: string; comment?: string },
+    userId?: string,
   ) {
     const policy = await db.policy.findUnique({
       where: { id: policyId, organizationId },
@@ -1451,7 +1456,9 @@ export class PoliciesService {
       throw new BadRequestException('No pending version to deny');
     }
 
-    if (policy.approverId !== dto.approverId) {
+    const memberId = await this.getMemberId(organizationId, userId);
+
+    if (!memberId || policy.approverId !== memberId) {
       throw new BadRequestException(
         'Only the assigned approver can deny changes',
       );

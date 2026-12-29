@@ -7,6 +7,19 @@ import { db, Prisma } from '@db';
 import { CreateVersionDto } from './dto/create-version.dto';
 import { UpdateAutomationDto } from './dto/update-automation.dto';
 
+/** An automation as addressed by a request: only this one counts as found. */
+export interface AutomationRef {
+  organizationId: string;
+  taskId: string;
+  automationId: string;
+}
+
+const whereRef = ({ organizationId, taskId, automationId }: AutomationRef) => ({
+  id: automationId,
+  taskId,
+  task: { organizationId },
+});
+
 @Injectable()
 export class AutomationsService {
   async findByTaskId(taskId: string) {
@@ -33,11 +46,9 @@ export class AutomationsService {
     };
   }
 
-  async findById(automationId: string) {
+  async findById(ref: AutomationRef) {
     const automation = await db.evidenceAutomation.findFirst({
-      where: {
-        id: automationId,
-      },
+      where: whereRef(ref),
     });
 
     if (!automation) {
@@ -80,12 +91,10 @@ export class AutomationsService {
     };
   }
 
-  async update(automationId: string, updateAutomationDto: UpdateAutomationDto) {
+  async update(ref: AutomationRef, updateAutomationDto: UpdateAutomationDto) {
     // Verify automation exists and belongs to organization
     const existingAutomation = await db.evidenceAutomation.findFirst({
-      where: {
-        id: automationId,
-      },
+      where: whereRef(ref),
     });
 
     if (!existingAutomation) {
@@ -96,9 +105,7 @@ export class AutomationsService {
 
     // Update the automation
     const automation = await db.evidenceAutomation.update({
-      where: {
-        id: automationId,
-      },
+      where: { id: ref.automationId },
       data: {
         ...rest,
         ...(scheduleFrequency !== undefined ? { scheduleFrequency } : {}),
@@ -115,12 +122,10 @@ export class AutomationsService {
     };
   }
 
-  async delete(automationId: string) {
+  async delete(ref: AutomationRef) {
     // Verify automation exists and belongs to organization
     const existingAutomation = await db.evidenceAutomation.findFirst({
-      where: {
-        id: automationId,
-      },
+      where: whereRef(ref),
     });
 
     if (!existingAutomation) {
@@ -129,9 +134,7 @@ export class AutomationsService {
 
     // Delete the automation
     await db.evidenceAutomation.delete({
-      where: {
-        id: automationId,
-      },
+      where: whereRef(ref),
     });
 
     return {
@@ -140,7 +143,9 @@ export class AutomationsService {
     };
   }
 
-  async createVersion(automationId: string, data: CreateVersionDto) {
+  async createVersion(ref: AutomationRef, data: CreateVersionDto) {
+    await this.findById(ref);
+    const { automationId } = ref;
     try {
       const [version] = await db.$transaction([
         db.evidenceAutomationVersion.create({
@@ -176,10 +181,10 @@ export class AutomationsService {
     }
   }
 
-  async findRunsByAutomationId(automationId: string) {
+  async findRunsByAutomationId(ref: AutomationRef) {
     const runs = await db.evidenceAutomationRun.findMany({
       where: {
-        evidenceAutomationId: automationId,
+        evidenceAutomation: whereRef(ref),
       },
       include: {
         evidenceAutomation: {
@@ -194,10 +199,10 @@ export class AutomationsService {
     return runs;
   }
 
-  async listVersions(automationId: string, limit?: number, offset?: number) {
+  async listVersions(ref: AutomationRef, limit?: number, offset?: number) {
     const versions = await db.evidenceAutomationVersion.findMany({
       where: {
-        evidenceAutomationId: automationId,
+        evidenceAutomation: whereRef(ref),
       },
       orderBy: {
         version: 'desc',
