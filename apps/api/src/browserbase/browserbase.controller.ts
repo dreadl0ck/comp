@@ -115,7 +115,7 @@ export class BrowserbaseController {
   // ===== Session Management =====
 
   @Post('session')
-  @RequirePermission('integration', 'read')
+  @RequirePermission('integration', 'update')
   @ApiOperation({
     summary: 'Create a new browser session',
     description: 'Creates a new browser session using the org context',
@@ -136,7 +136,7 @@ export class BrowserbaseController {
   }
 
   @Post('session/close')
-  @RequirePermission('integration', 'read')
+  @RequirePermission('integration', 'update')
   @ApiOperation({
     summary: 'Close a browser session',
   })
@@ -158,7 +158,7 @@ export class BrowserbaseController {
   // ===== Browser Navigation =====
 
   @Post('navigate')
-  @RequirePermission('integration', 'read')
+  @RequirePermission('integration', 'update')
   @ApiOperation({
     summary: 'Navigate to a URL',
     description: 'Navigates the browser session to the specified URL',
@@ -179,7 +179,7 @@ export class BrowserbaseController {
   }
 
   @Post('check-auth')
-  @RequirePermission('integration', 'read')
+  @RequirePermission('integration', 'update')
   @ApiOperation({
     summary: 'Check authentication status',
     description: 'Checks if the user is logged in on the specified site',

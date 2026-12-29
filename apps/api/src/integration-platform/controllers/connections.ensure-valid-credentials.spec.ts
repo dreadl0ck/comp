@@ -1,3 +1,4 @@
+import type { AuthContext } from '../../auth/types';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConnectionsController } from './connections.controller';
@@ -125,6 +126,15 @@ async function createController() {
   };
 }
 
+const worker: AuthContext = {
+  organizationId: 'org_1',
+  authType: 'service',
+  isApiKey: false,
+  isServiceToken: true,
+  isPlatformAdmin: false,
+  userRoles: null,
+};
+
 describe('ConnectionsController ensureValidCredentials refresh failures', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -163,7 +173,12 @@ describe('ConnectionsController ensureValidCredentials refresh failures', () => 
     });
 
     try {
-      await controller.ensureValidCredentials('conn_1', 'org_1');
+      await controller.ensureValidCredentials(
+        'conn_1',
+        'org_1',
+        undefined,
+        worker,
+      );
       throw new Error('Expected ensureValidCredentials to throw');
     } catch (error) {
       expectHttpException(error, HttpStatus.SERVICE_UNAVAILABLE);
@@ -193,7 +208,12 @@ describe('ConnectionsController ensureValidCredentials refresh failures', () => 
     });
 
     try {
-      await controller.ensureValidCredentials('conn_1', 'org_1');
+      await controller.ensureValidCredentials(
+        'conn_1',
+        'org_1',
+        undefined,
+        worker,
+      );
       throw new Error('Expected ensureValidCredentials to throw');
     } catch (error) {
       const exception = expectHttpException(error, HttpStatus.UNAUTHORIZED);

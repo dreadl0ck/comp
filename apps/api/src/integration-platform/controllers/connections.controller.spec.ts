@@ -1,3 +1,4 @@
+import type { AuthContext } from '../../auth/types';
 import { Test, TestingModule } from '@nestjs/testing';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { ConnectionsController } from './connections.controller';
@@ -49,6 +50,15 @@ const mockedGetAllManifests = getAllManifests as jest.MockedFunction<
 const mockedGetActiveManifests = getActiveManifests as jest.MockedFunction<
   typeof getActiveManifests
 >;
+
+const worker: AuthContext = {
+  organizationId: 'org_1',
+  authType: 'service',
+  isApiKey: false,
+  isServiceToken: true,
+  isPlatformAdmin: false,
+  userRoles: null,
+};
 
 describe('ConnectionsController', () => {
   let controller: ConnectionsController;
@@ -492,7 +502,7 @@ describe('ConnectionsController', () => {
       );
 
       await expect(
-        controller.ensureValidCredentials('conn_1', 'org_1'),
+        controller.ensureValidCredentials('conn_1', 'org_1', undefined, worker),
       ).rejects.toThrow(HttpException);
     });
 
@@ -504,7 +514,7 @@ describe('ConnectionsController', () => {
       });
 
       await expect(
-        controller.ensureValidCredentials('conn_1', 'org_1'),
+        controller.ensureValidCredentials('conn_1', 'org_1', undefined, worker),
       ).rejects.toThrow(HttpException);
     });
 
@@ -522,10 +532,28 @@ describe('ConnectionsController', () => {
         api_key: 'test-key',
       });
 
-      const result = await controller.ensureValidCredentials('conn_1', 'org_1');
+      const result = await controller.ensureValidCredentials(
+        'conn_1',
+        'org_1',
+        undefined,
+        worker,
+      );
 
       expect(result.success).toBe(true);
       expect(result.credentials).toEqual({ api_key: 'test-key' });
+
+      const forUsers = await controller.ensureValidCredentials(
+        'conn_1',
+        'org_1',
+        undefined,
+        {
+          ...worker,
+          authType: 'api-key',
+          isApiKey: true,
+          isServiceToken: false,
+        },
+      );
+      expect(forUsers).toEqual({ success: true });
     });
 
     it('force refreshes OAuth credentials even when stored expiry is not due', async () => {
@@ -566,6 +594,7 @@ describe('ConnectionsController', () => {
         {
           forceRefresh: true,
         },
+        worker,
       );
 
       expect(mockCredentialVaultService.needsRefresh).not.toHaveBeenCalled();

@@ -37,7 +37,8 @@ import {
 import { HybridAuthGuard } from '../../auth/hybrid-auth.guard';
 import { PermissionGuard } from '../../auth/permission.guard';
 import { RequirePermission } from '../../auth/require-permission.decorator';
-import { OrganizationId } from '../../auth/auth-context.decorator';
+import { AuthContext, OrganizationId } from '../../auth/auth-context.decorator';
+import type { AuthContext as AuthContextType } from '../../auth/types';
 import { ConnectionService } from '../services/connection.service';
 import { CredentialVaultService } from '../services/credential-vault.service';
 import { OAuthCredentialsService } from '../services/oauth-credentials.service';
@@ -788,9 +789,7 @@ export class ConnectionsController {
     const roleAssumerArn = getAwsRoleAssumerArn(partition);
     if (!roleAssumerArn) {
       const envName = getAwsRoleAssumerEnvName(partition);
-      this.logger.error(
-        `Missing ${envName} environment variable`,
-      );
+      this.logger.error(`Missing ${envName} environment variable`);
       return {
         success: false,
         message: 'Server configuration error - contact support',
@@ -877,7 +876,10 @@ export class ConnectionsController {
       return {
         success: true,
         message,
-        details: { account: identity.Account ?? parsedRoleArn.accountId, regions },
+        details: {
+          account: identity.Account ?? parsedRoleArn.accountId,
+          regions,
+        },
       };
     } catch (err) {
       const errorMessage =
@@ -1105,7 +1107,8 @@ export class ConnectionsController {
   async ensureValidCredentials(
     @Param('id') id: string,
     @OrganizationId() organizationId: string,
-    @Body() body?: EnsureValidCredentialsDto,
+    @Body() body: EnsureValidCredentialsDto | undefined,
+    @AuthContext() authContext: AuthContextType,
   ) {
     const connection = await this.connectionService.getConnectionForOrg(
       id,
@@ -1265,6 +1268,9 @@ export class ConnectionsController {
         HttpStatus.BAD_REQUEST,
       );
     }
+
+    // Only the job worker calls the provider itself.
+    if (!authContext.isServiceToken) return { success: true };
 
     return {
       success: true,
