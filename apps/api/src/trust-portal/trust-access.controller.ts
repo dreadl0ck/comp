@@ -19,6 +19,7 @@ import {
   ApiSecurity,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { HybridAuthGuard } from '../auth/hybrid-auth.guard';
 import { PermissionGuard } from '../auth/permission.guard';
 import { RequirePermission } from '../auth/require-permission.decorator';
@@ -359,6 +360,7 @@ export class TrustAccessController {
   }
 
   @Post(':friendlyUrl/reclaim')
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Reclaim access',
@@ -378,7 +380,7 @@ export class TrustAccessController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Access link sent to email',
+    description: 'Accepted; a link is mailed if the address has active access',
   })
   async reclaimAccess(
     // Note: friendlyUrl can be either the custom friendly URL or the organization ID

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
@@ -184,6 +185,8 @@ export class TrustAccessService {
     return `${base}/access/${accessToken}`;
   }
 
+  private readonly logger = new Logger(TrustAccessService.name);
+
   private async findPublishedTrustByRouteId(id: string) {
     // First, try treating `id` as the existing friendlyUrl.
     let trust = await db.trust.findUnique({
@@ -199,34 +202,9 @@ export class TrustAccessService {
       });
     }
 
-    // If still no trust record but we have an organization, auto-create it
-    if (!trust) {
-      const organization = await db.organization.findUnique({
-        where: { id },
-      });
-
-      if (!organization) {
-        throw new NotFoundException('Trust site not found');
-      }
-
-      // Auto-create trust record with organizationId as friendlyUrl
-      trust = await db.trust.create({
-        data: {
-          organizationId: id,
-          friendlyUrl: id,
-          status: 'published',
-        },
-        include: { organization: true },
-      });
-    }
-
-    // Ensure the trust portal is published (auto-publish if draft)
-    if (trust.status !== 'published') {
-      trust = await db.trust.update({
-        where: { organizationId: trust.organizationId },
-        data: { status: 'published' },
-        include: { organization: true },
-      });
+    // Publishing is the organization's choice; a visitor must not trigger it.
+    if (!trust || trust.status !== 'published') {
+      throw new NotFoundException('Trust site not found');
     }
 
     return trust;
@@ -1190,6 +1168,14 @@ export class TrustAccessService {
       throw new BadRequestException('NDA has already been signed');
     }
 
+    // The grant goes to the signer, so it has to be the approved requester.
+    const requesterEmail = nda.accessRequest.email;
+    if (signerEmail.trim().toLowerCase() !== requesterEmail.toLowerCase()) {
+      throw new BadRequestException(
+        'Sign with the email address the access was requested for',
+      );
+    }
+
     const pdfBuffer = await this.ndaPdfService.generateNdaPdf({
       organizationName: nda.accessRequest.organization.name,
       signerName,
@@ -1411,6 +1397,23 @@ export class TrustAccessService {
   async reclaimAccess(id: string, email: string, query?: string) {
     const trust = await this.findPublishedTrustByRouteId(id);
 
+    // Not awaited, so neither the answer nor its timing says who has access.
+    void this.sendReclaimLink(trust.organizationId, email, query).catch(
+      (error) => {
+        this.logger.error('Failed to send an access link', error);
+      },
+    );
+
+    return {
+      message: 'If this address has active access, a link was sent to it',
+    };
+  }
+
+  private async sendReclaimLink(
+    organizationId: string,
+    email: string,
+    query?: string,
+  ): Promise<void> {
     const grant = await db.trustAccessGrant.findFirst({
       where: {
         subjectEmail: email,
@@ -1419,7 +1422,7 @@ export class TrustAccessService {
           gt: new Date(),
         },
         accessRequest: {
-          organizationId: trust.organizationId,
+          organizationId,
         },
       },
       include: {
@@ -1432,11 +1435,7 @@ export class TrustAccessService {
       },
     });
 
-    if (!grant) {
-      throw new NotFoundException(
-        'No active access grant found for this email',
-      );
-    }
+    if (!grant) return;
 
     let accessToken = grant.accessToken;
     let accessTokenExpiresAt = grant.accessTokenExpiresAt;
@@ -1461,7 +1460,7 @@ export class TrustAccessService {
     }
 
     let accessLink = await this.buildPortalAccessUrl({
-      organizationId: trust.organizationId,
+      organizationId,
       organizationName: grant.accessRequest.organization.name,
       accessToken,
     });
@@ -1479,12 +1478,6 @@ export class TrustAccessService {
       accessLink,
       expiresAt: grant.expiresAt,
     });
-
-    return {
-      message: 'Access link sent to your email',
-      accessLink,
-      expiresAt: accessTokenExpiresAt,
-    };
   }
 
   async getGrantByAccessToken(token: string) {
