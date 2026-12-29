@@ -205,7 +205,7 @@ test('email OTP rejects wrong/replayed codes; server expiry rejects a still-pres
   expect(
     (
       await db.verification.updateMany({
-        where: { identifier: token! },
+        where: { identifier: `magic-link:${token}` },
         data: { expiresAt: new Date(0) },
       })
     ).count,

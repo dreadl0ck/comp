@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { db } from '@db';
+import { authorizeRoleUpdate } from './organization-policy';
 import { mayRegister } from './registration-policy';
 
 export const authDatabaseHooks = {
@@ -28,7 +29,9 @@ export const authDatabaseHooks = {
           );
         try {
           const organization = await db.organization.findFirst({
-            where: { members: { some: { userId: session.userId } } },
+            where: {
+              members: { some: { userId: session.userId, deactivated: false } },
+            },
             orderBy: { createdAt: 'desc' },
             select: { id: true, name: true },
           });
@@ -56,6 +59,11 @@ export const authDatabaseHooks = {
 } satisfies NonNullable<BetterAuthOptions['databaseHooks']>;
 
 export const authLifecycleHooks = {
+  before: createAuthMiddleware(async (ctx) => {
+    if (ctx.path === '/organization/update-member-role') {
+      await authorizeRoleUpdate(ctx);
+    }
+  }),
   after: createAuthMiddleware(async (ctx) => {
     if (!ctx.path.startsWith('/admin/')) return;
     const session = ctx.context?.session;

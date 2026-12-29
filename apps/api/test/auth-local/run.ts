@@ -195,7 +195,7 @@ try {
   );
   // One process per suite: they replace modules and bind the same port.
   const failed: string[] = [];
-  for (const suite of ['session', 'registration']) {
+  for (const suite of ['session', 'registration', 'roles']) {
     const child = Bun.spawn(
       [
         process.execPath,

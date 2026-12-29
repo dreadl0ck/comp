@@ -28,3 +28,5 @@ export {
   isOrgParticipant,
   type OrgParticipationContext,
 } from './participation';
+
+export { roleAssignmentError, type RoleAssignmentParams } from './role-assignment';

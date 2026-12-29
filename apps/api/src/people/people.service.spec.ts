@@ -25,6 +25,7 @@ jest.mock('@db', () => ({
     },
   },
   db: {
+    invitation: { updateMany: jest.fn() },
     member: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -57,6 +58,7 @@ jest.mock('@db', () => ({
       update: jest.fn(),
     },
     user: {
+      findUnique: jest.fn().mockResolvedValue({ role: 'user' }),
       update: jest.fn(),
     },
     organizationRole: {
@@ -79,6 +81,7 @@ jest.mock('@db', () => ({
 }));
 
 jest.mock('@trycompai/auth', () => ({
+  ...jest.requireActual('../../../../packages/auth/src/role-assignment'),
   BUILT_IN_ROLE_PERMISSIONS: {
     owner: {
       organization: ['read', 'update', 'delete'],
@@ -290,11 +293,18 @@ describe('PeopleService', () => {
 
     it.each([
       ['an admin', { callerRole: 'admin' }, 'admin'],
-      ['an auditor', { callerRole: 'auditor' }, 'employee,contractor'],
-      ['an auditor', { callerRole: 'auditor' }, 'custom-role'],
+      ['an auditor', { callerRole: 'auditor' }, 'auditor'],
       [
-        'an API key with full member scopes',
-        { callerRole: '', isApiKey: true, apiKeyScopes: memberWrite },
+        'an API key with every admin scope',
+        {
+          callerRole: '',
+          isApiKey: true,
+          apiKeyScopes: [
+            ...memberWrite,
+            'organization:read',
+            'organization:update',
+          ],
+        },
         'admin',
       ],
       [
@@ -311,6 +321,12 @@ describe('PeopleService', () => {
     it.each([
       ['an auditor', { callerRole: 'auditor' }, 'admin'],
       ['an auditor', { callerRole: 'auditor' }, 'employee, auditor'],
+      ['an auditor', { callerRole: 'auditor' }, 'custom-role'],
+      [
+        'an API key with full member scopes',
+        { callerRole: '', isApiKey: true, apiKeyScopes: memberWrite },
+        'admin',
+      ],
       [
         'an API key with only member:create',
         { callerRole: '', isApiKey: true, apiKeyScopes: ['member:create'] },
@@ -336,7 +352,7 @@ describe('PeopleService', () => {
     });
 
     it('bulk creation skips only the members whose role is not allowed', async () => {
-      const allowed = { userId: 'usr_1', role: 'employee' };
+      const allowed = { userId: 'usr_1', role: 'auditor' };
 
       const result = await service.bulkCreate(
         'org_123',
@@ -464,9 +480,13 @@ describe('PeopleService', () => {
           newEmail: 'new@company.io',
         });
 
-        await service.updateById('mem_1', 'org_123', {
-          email: ' New@Company.IO ',
-        });
+        await service.updateById(
+          'mem_1',
+          'org_123',
+          { email: ' New@Company.IO ' },
+          undefined,
+          { callerRole: 'admin' },
+        );
 
         expect(validateLoginEmailChange).toHaveBeenCalledWith({
           userId: 'usr_target',
@@ -551,7 +571,13 @@ describe('PeopleService', () => {
         );
 
         await expect(
-          service.updateById('mem_1', 'org_123', { email: 'new@company.io' }),
+          service.updateById(
+            'mem_1',
+            'org_123',
+            { email: 'new@company.io' },
+            undefined,
+            { callerRole: 'admin' },
+          ),
         ).rejects.toThrow(ConflictException);
       });
 

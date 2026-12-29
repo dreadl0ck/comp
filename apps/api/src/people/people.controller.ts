@@ -54,6 +54,7 @@ import { REMOVE_HOST_RESPONSES } from './schemas/remove-host.responses';
 import { PEOPLE_OPERATIONS } from './schemas/people-operations';
 import { PEOPLE_PARAMS } from './schemas/people-params';
 import { PEOPLE_BODIES } from './schemas/people-bodies';
+import { JsonFileUpload } from '../utils/body-limits';
 
 @ApiTags('People')
 @ApiExtraModels(PeopleResponseDto, UserResponseDto)
@@ -342,6 +343,7 @@ export class PeopleController {
     const member = await this.peopleService.reactivateById(
       memberId,
       organizationId,
+      this.toRoleAssigner(authContext),
     );
 
     return {
@@ -495,6 +497,7 @@ export class PeopleController {
       organizationId,
       updateData,
       authContext.userId,
+      this.toRoleAssigner(authContext),
     );
 
     return {
@@ -647,6 +650,7 @@ export class PeopleController {
   }
 
   @Post(':id/employment-evidence/:eventType')
+  @JsonFileUpload()
   @RequirePermission('member', 'update')
   @ApiOperation({ summary: 'Upload employment evidence' })
   @ApiParam(PEOPLE_PARAMS.memberId)

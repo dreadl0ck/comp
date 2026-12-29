@@ -18,9 +18,8 @@ import type { InviteItemDto } from './dto/invite-people.dto';
 import { checkAutoCompletePhases } from '../frameworks/frameworks-timeline.helper';
 import { TimelinesService } from '../timelines/timelines.service';
 import {
+  createRoleCheck,
   parseRoles,
-  resolveCallerMemberActions,
-  validateAssignableRoles,
 } from './utils/role-authorization';
 
 export interface InviteResult {
@@ -53,7 +52,7 @@ export class PeopleInviteService {
       apiKeyScopes,
     } = params;
 
-    const callerMemberActions = await resolveCallerMemberActions({
+    const checkRoles = await createRoleCheck({
       organizationId,
       callerRole,
       isApiKey,
@@ -85,10 +84,7 @@ export class PeopleInviteService {
           results.push({ email: invite.email, success: false, error: 'A role is required.' });
           continue;
         }
-        const roleError = validateAssignableRoles({
-          targetRoles: roles,
-          callerMemberActions,
-        });
+        const roleError = checkRoles(roles);
         if (roleError) {
           results.push({ email: invite.email, success: false, error: roleError });
           continue;

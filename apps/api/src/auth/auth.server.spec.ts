@@ -9,6 +9,7 @@ const mockTriggerEmail = jest.fn();
 jest.mock('../config/load-env', () => ({}));
 jest.mock('@db', () => ({
   db: {
+    $extends: jest.fn(),
     user: { findUnique: (...a: unknown[]) => mockUserFindUnique(...a) },
     invitation: {
       findFirst: (...a: unknown[]) => mockInvitationFindFirst(...a),
@@ -21,6 +22,7 @@ jest.mock('better-auth', () => ({
 jest.mock('better-auth/adapters/prisma', () => ({ prismaAdapter: jest.fn() }));
 jest.mock('better-auth/api', () => ({
   createAuthMiddleware: (handler: unknown) => handler,
+  getSessionFromCtx: jest.fn(),
   APIError: class APIError extends Error {
     constructor(
       readonly status: string,

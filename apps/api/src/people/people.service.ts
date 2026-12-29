@@ -16,10 +16,10 @@ import type { BulkCreatePeopleDto } from './dto/bulk-create-people.dto';
 import { MemberValidator } from './utils/member-validator';
 import { MemberQueries } from './utils/member-queries';
 import {
+  authorizeMemberControl,
   authorizeRoleChange,
+  createRoleCheck,
   parseRoles,
-  resolveCallerMemberActions,
-  validateAssignableRoles,
   type RoleAssigner,
 } from './utils/role-authorization';
 import {
@@ -182,13 +182,8 @@ export class PeopleService {
   ): Promise<PeopleResponseDto> {
     try {
       await MemberValidator.validateOrganization(organizationId);
-      const roleError = validateAssignableRoles({
-        targetRoles: parseRoles(createData.role),
-        callerMemberActions: await resolveCallerMemberActions({
-          organizationId,
-          ...caller,
-        }),
-      });
+      const checkRoles = await createRoleCheck({ organizationId, ...caller });
+      const roleError = checkRoles(parseRoles(createData.role));
       if (roleError) throw new ForbiddenException(roleError);
 
       await MemberValidator.validateUser(createData.userId);
@@ -242,10 +237,7 @@ export class PeopleService {
   }> {
     try {
       await MemberValidator.validateOrganization(organizationId);
-      const callerMemberActions = await resolveCallerMemberActions({
-        organizationId,
-        ...caller,
-      });
+      const checkRoles = await createRoleCheck({ organizationId, ...caller });
 
       const created: PeopleResponseDto[] = [];
       const errors: Array<{ index: number; userId: string; error: string }> =
@@ -257,10 +249,7 @@ export class PeopleService {
       for (let i = 0; i < bulkCreateData.members.length; i++) {
         const memberData = bulkCreateData.members[i];
         try {
-          const roleError = validateAssignableRoles({
-            targetRoles: parseRoles(memberData.role),
-            callerMemberActions,
-          });
+          const roleError = checkRoles(parseRoles(memberData.role));
           if (roleError) throw new ForbiddenException(roleError);
           await MemberValidator.validateUser(memberData.userId);
           await MemberValidator.validateUserNotMember(
@@ -334,6 +323,7 @@ export class PeopleService {
     organizationId: string,
     updateData: UpdatePeopleDto,
     callerUserId?: string,
+    caller: RoleAssigner = { callerRole: '' },
   ): Promise<PeopleResponseDto> {
     try {
       await MemberValidator.validateOrganization(organizationId);
@@ -365,6 +355,14 @@ export class PeopleService {
         );
       }
 
+      if (updateData.isActive === true && existingMember.deactivated) {
+        await authorizeMemberControl({
+          organizationId,
+          caller,
+          targetMember: { ...existingMember, ...updateData },
+        });
+      }
+
       // Changing the email here changes the LOGIN email (User.email, global),
       // so it needs uniqueness + cross-org guards before the raw write.
       let emailChange: LoginEmailChange | null = null;
@@ -375,6 +373,11 @@ export class PeopleService {
           requestedEmail: updateData.email,
         });
         if (emailChange) {
+          await authorizeMemberControl({
+            organizationId,
+            caller,
+            targetMember: existingMember,
+          });
           updateData.email = emailChange.newEmail;
         } else {
           delete updateData.email;
@@ -497,6 +500,16 @@ export class PeopleService {
       },
     });
 
+    // An invitation sent before the removal must not bring the member back.
+    await db.invitation.updateMany({
+      where: {
+        organizationId,
+        email: { equals: member.user.email, mode: 'insensitive' },
+        status: 'pending',
+      },
+      data: { status: 'canceled' },
+    });
+
     // Direct DB session deletion is correct here — the API server IS the auth server,
     // and better-auth's own revokeUserSessions internally calls the same deleteSessions operation.
     // The admin endpoint wrapper requires an authenticated admin session context we don't have.
@@ -543,6 +556,7 @@ export class PeopleService {
   async reactivateById(
     memberId: string,
     organizationId: string,
+    caller: RoleAssigner,
   ): Promise<PeopleResponseDto> {
     const member = await MemberQueries.findByIdInOrganization(
       memberId,
@@ -563,6 +577,12 @@ export class PeopleService {
         `Member with ID ${memberId} not found in organization ${organizationId}`,
       );
     }
+
+    await authorizeMemberControl({
+      organizationId,
+      caller,
+      targetMember: inactiveMember,
+    });
 
     const reactivatedMember = await db.member.update({
       where: { id: memberId, organizationId },

@@ -47,13 +47,18 @@ export class MemberValidator {
   static async validateMemberExists(
     memberId: string,
     organizationId: string,
-  ): Promise<{ id: string; userId: string; role: string }> {
+  ): Promise<{
+    id: string;
+    userId: string;
+    role: string;
+    deactivated: boolean;
+  }> {
     const member = await db.member.findFirst({
       where: {
         id: memberId,
         organizationId,
       },
-      select: { id: true, userId: true, role: true },
+      select: { id: true, userId: true, role: true, deactivated: true },
     });
 
     if (!member) {

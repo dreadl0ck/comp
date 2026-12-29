@@ -28,6 +28,10 @@ import {
   validateSecurityConfig,
 } from './auth-setup';
 import { authDatabaseHooks, authLifecycleHooks } from './auth-lifecycle';
+import {
+  organizationHooks,
+  withoutDeactivatedMembers,
+} from './organization-policy';
 import { mayCreateOrganization, sendSignInEmail } from './registration-policy';
 
 export { isTrustedOrigin } from './auth-setup';
@@ -49,7 +53,9 @@ export const mcpConfig = readMcpConfig(process.env);
 
 export const auth = betterAuth({
   disabledPaths: ['/token'],
-  database: prismaAdapter(db, { provider: 'postgresql' }),
+  database: prismaAdapter(withoutDeactivatedMembers(db), {
+    provider: 'postgresql',
+  }),
   baseURL: process.env.BASE_URL || 'http://localhost:3333',
   trustedOrigins: getBetterAuthTrustedOrigins(),
   emailAndPassword: { enabled: false },
@@ -82,6 +88,7 @@ export const auth = betterAuth({
       membershipLimit: 100000000000,
       allowUserToCreateOrganization: mayCreateOrganization,
       requireEmailVerificationOnInvitation: true,
+      organizationHooks,
       async sendInvitationEmail(data) {
         if (process.env.NODE_ENV === 'development')
           console.log('[Auth] Sending invitation to:', data.email);

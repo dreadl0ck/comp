@@ -77,6 +77,7 @@ export class AuthController {
           where: {
             email: authContext.userEmail ?? '',
             status: 'pending',
+            expiresAt: { gt: new Date() },
           },
           select: { id: true },
         }),

@@ -301,6 +301,7 @@ describe('PeopleController', () => {
         'org_123',
         dto,
         'usr_123',
+        expect.objectContaining({ callerRole: 'owner' }),
       );
     });
 
@@ -319,6 +320,7 @@ describe('PeopleController', () => {
         'org_123',
         { backgroundCheckExempt: true },
         'usr_123',
+        expect.objectContaining({ callerRole: 'owner' }),
       );
     });
   });

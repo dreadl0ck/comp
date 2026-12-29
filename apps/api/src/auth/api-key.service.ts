@@ -28,6 +28,19 @@ export interface ApiKeyValidationResult {
   createdByMemberId: string | null;
 }
 
+/** Unexpired, and not created by a member who was offboarded since. */
+const usableKey = () => ({
+  AND: [
+    { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    {
+      OR: [
+        { createdByMemberId: null },
+        { createdBy: { is: { deactivated: false } } },
+      ],
+    },
+  ],
+});
+
 @Injectable()
 export class ApiKeyService {
   private readonly logger = new Logger(ApiKeyService.name);
@@ -213,7 +226,7 @@ export class ApiKeyService {
       const apiKeyRecords = await db.apiKey.findMany({
         where: {
           isActive: true,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          ...usableKey(),
           ...(keyPrefix ? { keyPrefix } : {}),
         },
         select: {
@@ -243,7 +256,7 @@ export class ApiKeyService {
             where: {
               isActive: true,
               keyPrefix: null,
-              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+              ...usableKey(),
             },
             select: {
               id: true,

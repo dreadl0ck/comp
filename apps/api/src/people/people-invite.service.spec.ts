@@ -45,6 +45,7 @@ jest.mock('@db', () => ({
 }));
 
 jest.mock('@trycompai/auth', () => ({
+  ...jest.requireActual('../../../../packages/auth/src/role-assignment'),
   BUILT_IN_ROLE_PERMISSIONS: {
     owner: {
       organization: ['read', 'update', 'delete'],
@@ -122,6 +123,16 @@ import { triggerEmail } from '../email/trigger-email';
 const mockDb = db as jest.Mocked<typeof db>;
 const mockTriggerEmail = triggerEmail as jest.Mock;
 
+const ADMIN_SCOPES = [
+  'organization:read',
+  'organization:update',
+  'member:create',
+  'member:read',
+  'member:update',
+  'member:delete',
+  'app:read',
+];
+
 describe('PeopleInviteService', () => {
   let service: PeopleInviteService;
 
@@ -193,7 +204,7 @@ describe('PeopleInviteService', () => {
       },
     );
 
-    it('allows an API key with full member CRUD scopes to assign admin (resolves an owner as inviter)', async () => {
+    it('allows an API key with every admin scope to assign admin (resolves an owner as inviter)', async () => {
       (mockDb.user.findFirst as jest.Mock).mockResolvedValue(null);
       // Owner fallback lookup for inviterId (API keys have no caller user)
       (mockDb.member.findFirst as jest.Mock).mockResolvedValue({
@@ -209,12 +220,7 @@ describe('PeopleInviteService', () => {
         callerUserId: '', // API-key auth has no caller user
         callerRole: '', // API keys carry no member role
         isApiKey: true,
-        apiKeyScopes: [
-          'member:create',
-          'member:read',
-          'member:update',
-          'member:delete',
-        ],
+        apiKeyScopes: ADMIN_SCOPES,
         invites: [{ email: 'admin@example.com', roles: ['admin', 'employee'] }],
       });
 
@@ -228,13 +234,13 @@ describe('PeopleInviteService', () => {
       );
     });
 
-    it('restricts an API key scoped to only member:create from assigning admin', async () => {
+    it('restricts an API key with only member scopes from assigning admin', async () => {
       const results = await service.inviteMembers({
         ...baseParams,
         callerUserId: '',
         callerRole: '',
         isApiKey: true,
-        apiKeyScopes: ['member:create'],
+        apiKeyScopes: ADMIN_SCOPES.filter((scope) => scope.startsWith('member:')),
         invites: [{ email: 'admin@example.com', roles: ['admin'] }],
       });
 
@@ -272,7 +278,7 @@ describe('PeopleInviteService', () => {
         callerUserId: '',
         callerRole: '',
         isApiKey: true,
-        apiKeyScopes: ['member:create', 'member:read', 'member:update', 'member:delete'],
+        apiKeyScopes: ADMIN_SCOPES,
         invites: [{ email: 'admin@example.com', roles: ['admin'] }],
       });
 
@@ -280,31 +286,19 @@ describe('PeopleInviteService', () => {
       expect(results[0].error).toContain('inviter');
     });
 
-    it('should allow auditors to invite restricted roles', async () => {
-      (mockDb.organization.findUnique as jest.Mock).mockResolvedValue({
-        name: 'Test Org',
-      });
-      (mockDb.user.findFirst as jest.Mock).mockResolvedValue(null);
-      (mockDb.user.create as jest.Mock).mockResolvedValue({
-        id: 'usr_emp',
-        email: 'emp@example.com',
-      });
-      (mockDb.member.findFirst as jest.Mock).mockResolvedValue(null);
-      (mockDb.member.create as jest.Mock).mockResolvedValue({
-        id: 'mem_emp',
-      });
-      (
-        mockDb.employeeTrainingVideoCompletion.createMany as jest.Mock
-      ).mockResolvedValue({ count: 5 });
+    it.each([['employee'], ['custom-role']])(
+      'does not let auditors invite %s',
+      async (role) => {
+        const results = await service.inviteMembers({
+          ...baseParams,
+          callerRole: 'auditor',
+          invites: [{ email: 'emp@example.com', roles: [role] }],
+        });
 
-      const results = await service.inviteMembers({
-        ...baseParams,
-        callerRole: 'auditor',
-        invites: [{ email: 'emp@example.com', roles: ['employee'] }],
-      });
-
-      expect(results[0].success).toBe(true);
-    });
+        expect(results[0].success).toBe(false);
+        expect(mockDb.member.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('should add employee without invitation for employee/contractor roles', async () => {
       (mockDb.organization.findUnique as jest.Mock).mockResolvedValue({
