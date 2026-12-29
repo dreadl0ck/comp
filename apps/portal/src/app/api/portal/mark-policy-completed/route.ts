@@ -29,22 +29,22 @@ export async function POST(req: NextRequest) {
 
   const { policyId } = parsed.data;
 
-  const member = await db.member.findFirst({
-    where: {
-      userId: session.user.id,
-      deactivated: false,
-    },
-  });
-
-  if (!member) {
-    return NextResponse.json({ error: 'Member not found' }, { status: 404 });
-  }
-
   const policy = await db.policy.findUnique({
-    where: { id: policyId },
+    where: { id: policyId, status: 'published' },
   });
 
-  if (!policy) {
+  // The membership has to be the one in the policy's organization.
+  const member =
+    policy &&
+    (await db.member.findFirst({
+      where: {
+        userId: session.user.id,
+        organizationId: policy.organizationId,
+        deactivated: false,
+      },
+    }));
+
+  if (!policy || !member) {
     return NextResponse.json({ error: 'Policy not found' }, { status: 404 });
   }
 

@@ -1,4 +1,5 @@
 import { loadXlsxWorkbook } from '@/utils/load-xlsx';
+import { assertDocxWithinLimit } from '@/utils/zip-limits';
 import { logger } from '@/vector-store/logger';
 import { anthropic } from '@ai-sdk/anthropic';
 import { openai } from '@ai-sdk/openai';
@@ -139,6 +140,8 @@ export async function extractContentFromFile(
         fileType,
         fileSizeMB,
       });
+
+      assertDocxWithinLimit(fileBuffer);
 
       // Extract text from DOCX using mammoth
       const result = await mammoth.extractRawText({ buffer: fileBuffer });

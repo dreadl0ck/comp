@@ -9,6 +9,7 @@ import {
   assertXlsxDecompressionWithinLimit,
   loadXlsxWorkbook,
 } from '@/utils/load-xlsx';
+import { assertDocxWithinLimit } from '@/utils/zip-limits';
 import { PARSING_MODEL, VISION_EXTRACTION_PROMPT } from './constants';
 import { parseQuestionsAndAnswers } from './question-parser';
 
@@ -24,6 +25,9 @@ const defaultLogger: ContentExtractionLogger = {
   warn: () => {},
   error: () => {},
 };
+
+// Excel's own limit. A cell reference beyond it would only pad the result.
+const MAX_EXCEL_ROWS = 1_048_576;
 
 interface ExtractedExcelCell {
   address: string;
@@ -321,6 +325,7 @@ export async function extractContentFromFile(
 
   // Handle Word documents (.docx) — extract text with mammoth
   if (isDocxFile(fileType)) {
+    assertDocxWithinLimit(fileBuffer);
     const result = await mammoth.extractRawText({ buffer: fileBuffer });
     return result.value;
   }
@@ -523,7 +528,7 @@ function extractSheetData(
     }
     colNum -= 1; // 0-indexed
 
-    if (colNum > 29) continue;
+    if (colNum > 29 || rowNum >= MAX_EXCEL_ROWS) continue;
 
     // Check if this is a shared string cell (t="s")
     const isSharedString = /t="s"/.test(cellXml);

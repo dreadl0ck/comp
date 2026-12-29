@@ -87,6 +87,9 @@ export function isStaticTrustedOrigin(origin: string): boolean {
     return true;
   }
 
+  // The domains below belong to the upstream vendor.
+  if (process.env.SELF_HOSTED === 'true') return false;
+
   try {
     const url = new URL(origin);
     // Only the explicit DEFAULT_TRUSTED_ORIGINS entries above may be plain

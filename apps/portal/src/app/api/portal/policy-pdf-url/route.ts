@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
 
     if (versionId) {
       const version = await db.policyVersion.findUnique({
-        where: { id: versionId },
+        where: { id: versionId, policyId },
         select: { pdfUrl: true },
       });
       pdfUrl = version?.pdfUrl ?? null;

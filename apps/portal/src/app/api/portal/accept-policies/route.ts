@@ -46,7 +46,11 @@ export async function POST(req: NextRequest) {
   try {
     const updatePromises = policyIds.map(async (policyId) => {
       const policy = await db.policy.findUnique({
-        where: { id: policyId },
+        where: {
+          id: policyId,
+          organizationId: member.organizationId,
+          status: 'published',
+        },
       });
 
       if (policy && !policy.signedBy.includes(memberId)) {

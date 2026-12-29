@@ -275,6 +275,15 @@ export class DeviceAgentService {
     key: string,
     method: 'GET' | 'HEAD',
   ): Promise<string> {
+    // Anyone may ask, so nothing is signed for a file that is not there.
+    try {
+      await this.s3Client.send(
+        new HeadObjectCommand({ Bucket: this.fleetBucketName, Key: key }),
+      );
+    } catch {
+      throw new NotFoundException('Not found');
+    }
+
     const command =
       method === 'HEAD'
         ? new HeadObjectCommand({

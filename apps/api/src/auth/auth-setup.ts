@@ -88,9 +88,13 @@ if (process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET) {
     clientSecret: process.env.AUTH_GITHUB_SECRET,
   };
 }
+// Without a tenant ID any Microsoft tenant can assert any email address.
+const microsoftTenantAccepted =
+  process.env.SELF_HOSTED !== 'true' || !!process.env.AUTH_MICROSOFT_TENANT_ID;
 if (
   process.env.AUTH_MICROSOFT_CLIENT_ID &&
-  process.env.AUTH_MICROSOFT_CLIENT_SECRET
+  process.env.AUTH_MICROSOFT_CLIENT_SECRET &&
+  microsoftTenantAccepted
 ) {
   socialProviders.microsoft = {
     clientId: process.env.AUTH_MICROSOFT_CLIENT_ID,

@@ -87,6 +87,16 @@ export class OrganizationService {
         throw new NotFoundException(`Organization with ID ${id} not found`);
       }
 
+      // The key is signed for download, so it has to be this organization's file.
+      const { logo } = updateData;
+      if (
+        logo &&
+        logo !== existingOrganization.logo &&
+        !logo.startsWith(`${id}/logo/`)
+      ) {
+        throw new BadRequestException('Upload the logo first');
+      }
+
       // Persist only the profile fields an organization owner may change.
       // Platform- and billing-managed flags are set through their own flows.
       const data = {

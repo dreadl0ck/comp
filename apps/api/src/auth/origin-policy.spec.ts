@@ -22,6 +22,16 @@ describe('isStaticTrustedOrigin', () => {
     expect(isStaticTrustedOrigin('https://trust.inc')).toBe(true);
   });
 
+  it('does not trust upstream domains when self-hosted', () => {
+    process.env.SELF_HOSTED = 'true';
+    try {
+      expect(isStaticTrustedOrigin('https://anything.trycomp.ai')).toBe(false);
+      expect(isStaticTrustedOrigin('https://trust.inc')).toBe(false);
+    } finally {
+      delete process.env.SELF_HOSTED;
+    }
+  });
+
   it('does not extend the wildcard match to plain HTTP', () => {
     expect(isStaticTrustedOrigin('http://anything.trycomp.ai')).toBe(false);
     expect(isStaticTrustedOrigin('http://anything.staging.trycomp.ai')).toBe(false);

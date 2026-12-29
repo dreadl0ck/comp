@@ -40,6 +40,7 @@ jest.mock('@db', () => {
     db: {
       evidenceSubmission: {
         findFirst: jest.fn(),
+        findMany: jest.fn(),
         groupBy: jest.fn(),
         update: jest.fn(),
         create: jest.fn(),
@@ -55,6 +56,7 @@ jest.mock('@db', () => {
 type MockDb = {
   evidenceSubmission: {
     findFirst: jest.Mock;
+    findMany: jest.Mock;
     groupBy: jest.Mock;
     update: jest.Mock;
     create: jest.Mock;
@@ -97,6 +99,55 @@ describe('EvidenceFormsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('files and text from a submission', () => {
+    const submission = (fileKey: string) => ({
+      id: 'sub_1',
+      formType: 'network_diagram',
+      submittedAt: new Date('2026-01-01'),
+      submittedBy: { name: '=HYPERLINK("https://x.test")', email: 'a@b.c' },
+      data: { diagram: { fileName: 'd.png', fileKey, downloadUrl: 'old' } },
+    });
+    const sign = attachmentsServiceMock.getPresignedDownloadUrl as jest.Mock;
+
+    it('signs only files of the organization', async () => {
+      sign.mockResolvedValue('signed');
+      const read = async (fileKey: string) => {
+        mockedDb.evidenceSubmission.findFirst.mockResolvedValue(
+          submission(fileKey),
+        );
+        const result = await service.getSubmission({
+          organizationId: 'org_123',
+          authContext,
+          formType: 'network-diagram',
+          submissionId: 'sub_1',
+        });
+        return (
+          result.submission.data as { diagram: { downloadUrl: string } }
+        ).diagram.downloadUrl;
+      };
+
+      expect(await read('org_other/attachments/secret.pdf')).toBe('');
+      expect(sign).not.toHaveBeenCalled();
+      expect(await read('org_123/attachments/d.png')).toBe('signed');
+    });
+
+    it('exports text that looks like a formula as text', async () => {
+      mockedDb.evidenceSubmission.findMany.mockResolvedValue([
+        submission('org_123/attachments/d.png'),
+      ]);
+      sign.mockResolvedValue('signed');
+
+      const csv = await service.exportCsv({
+        organizationId: 'org_123',
+        authContext,
+        formType: 'network-diagram',
+      });
+
+      expect(JSON.stringify(csv)).toContain("'=HYPERLINK");
+      expect(JSON.stringify(csv)).not.toContain('"=HYPERLINK');
+    });
   });
 
   describe('getFormStatuses', () => {

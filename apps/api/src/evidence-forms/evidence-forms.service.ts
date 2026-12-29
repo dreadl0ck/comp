@@ -59,7 +59,16 @@ const MAX_UPLOAD_FILE_SIZE_BYTES = 100 * 1024 * 1024;
 const MAX_UPLOAD_BASE64_LENGTH = Math.ceil(MAX_UPLOAD_FILE_SIZE_BYTES / 3) * 4;
 
 function toCsvRow(values: string[]): string {
-  return values.map((value) => `"${value.replace(/"/g, '""')}"`).join(',');
+  return values
+    .map((value) => {
+      // Spreadsheets run text that starts like a formula.
+      const text =
+        /^[=+\-@\t\r]/.test(value) && Number.isNaN(Number(value))
+          ? `'${value}`
+          : value;
+      return `"${text.replace(/"/g, '""')}"`;
+    })
+    .join(',');
 }
 
 function flattenValue(value: unknown): string {
@@ -213,12 +222,22 @@ export class EvidenceFormsService {
     return fileBuffer;
   }
 
+  /** The key comes from the submitted form, so it may name anyone's file. */
+  private async signOwnFile(
+    fileKey: string,
+    organizationId: string,
+  ): Promise<string> {
+    if (!fileKey.startsWith(`${organizationId}/`)) return '';
+    return this.attachmentsService.getPresignedDownloadUrl(fileKey);
+  }
+
   /**
    * Walk submission data and regenerate fresh presigned URLs for any file fields.
    * File fields are objects with { fileKey, downloadUrl, fileName }.
    */
   private async refreshFileUrls(
     data: Record<string, unknown>,
+    organizationId: string,
   ): Promise<Record<string, unknown>> {
     const refreshed: Record<string, unknown> = { ...data };
 
@@ -230,8 +249,9 @@ export class EvidenceFormsService {
         typeof (value as Record<string, unknown>).fileKey === 'string'
       ) {
         const fileObj = value as Record<string, unknown>;
-        const freshUrl = await this.attachmentsService.getPresignedDownloadUrl(
+        const freshUrl = await this.signOwnFile(
           fileObj.fileKey as string,
+          organizationId,
         );
         refreshed[key] = { ...fileObj, downloadUrl: freshUrl };
       }
@@ -405,6 +425,7 @@ export class EvidenceFormsService {
       paginated.map(async (submission) => {
         const refreshedData = await this.refreshFileUrls(
           submission.data as Record<string, unknown>,
+          params.organizationId,
         );
         return normalizeSubmissionFormType({
           ...submission,
@@ -463,6 +484,7 @@ export class EvidenceFormsService {
 
     const refreshedData = await this.refreshFileUrls(
       submission.data as Record<string, unknown>,
+      params.organizationId,
     );
 
     return {
@@ -808,11 +830,10 @@ export class EvidenceFormsService {
                 'fileKey' in rawValue &&
                 typeof rawValue.fileKey === 'string'
               ) {
-                const signedUrl =
-                  await this.attachmentsService.getPresignedDownloadUrl(
-                    rawValue.fileKey,
-                  );
-                return signedUrl;
+                return this.signOwnFile(
+                  rawValue.fileKey,
+                  params.organizationId,
+                );
               }
               if (field.type === 'matrix') {
                 return flattenMatrixRows(rawValue, field);

@@ -1,14 +1,14 @@
 import AdmZip from 'adm-zip';
 import ExcelJS from 'exceljs';
 import { stripXlsxDataValidations } from './sanitize-xlsx';
+import { measureZipContents } from './zip-limits';
 
-// Generous for questionnaires (HECVAT Full inflates to ~6 MB) while still
-// rejecting zip bombs that expand to multiple GB.
-export const MAX_XLSX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
+// Generous for questionnaires: HECVAT Full inflates to ~6 MB.
+export const MAX_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 
 /**
- * Rejects xlsx archives whose declared uncompressed size exceeds the limit,
- * using only the zip central directory — nothing is inflated. Call this
+ * Rejects xlsx archives whose uncompressed size exceeds the limit: first by the
+ * declared sizes, then by the real ones, as the declaration can lie. Call this
  * before any code path that decompresses worksheet XML (ExcelJS or AdmZip),
  * so a zip bomb is refused before it can exhaust memory.
  */
@@ -30,11 +30,21 @@ export function assertXlsxDecompressionWithinLimit(
     totalBytes += entry.header.size;
   }
 
+  const limitMB = Math.round(limitBytes / (1024 * 1024));
   if (totalBytes > limitBytes) {
     const totalMB = Math.round(totalBytes / (1024 * 1024));
-    const limitMB = Math.round(limitBytes / (1024 * 1024));
     throw new Error(
       `Excel file expands to ${totalMB} MB uncompressed, exceeding the ${limitMB} MB safety limit.`,
+    );
+  }
+
+  try {
+    measureZipContents(entries, limitBytes);
+  } catch (error) {
+    throw new Error(
+      error instanceof RangeError
+        ? `Excel file expands beyond the ${limitMB} MB safety limit.`
+        : 'Unable to read the Excel archive. The file may be corrupt.',
     );
   }
 }

@@ -43,6 +43,7 @@ describe('DeviceAgentService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSend.mockReset().mockResolvedValue({});
     service = new DeviceAgentService();
   });
 
@@ -140,7 +141,6 @@ describe('DeviceAgentService', () => {
         kind: 'redirect',
         url: 'https://s3.example.com/signed-zip-url',
       });
-      expect(mockSend).not.toHaveBeenCalled();
       expect(mockGetSignedUrl).toHaveBeenCalledTimes(1);
       const [, command] = mockGetSignedUrl.mock.calls[0];
       expect(command).toBeInstanceOf(MockGetObjectCommand);
@@ -165,6 +165,17 @@ describe('DeviceAgentService', () => {
         kind: 'redirect',
         url: 'https://s3.example.com/signed',
       });
+    });
+
+    it('signs nothing for a binary that does not exist', async () => {
+      mockSend.mockRejectedValue(new Error('NotFound'));
+
+      for (const call of [service.getUpdateFile, service.headUpdateFile]) {
+        await expect(
+          call.call(service, { filename: 'x.zip' }),
+        ).rejects.toThrow(NotFoundException);
+      }
+      expect(mockGetSignedUrl).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException for invalid filenames', async () => {
@@ -214,7 +225,6 @@ describe('DeviceAgentService', () => {
         kind: 'redirect',
         url: 'https://s3.example.com/signed-head',
       });
-      expect(mockSend).not.toHaveBeenCalled();
       expect(mockGetSignedUrl).toHaveBeenCalledTimes(1);
       const [, command] = mockGetSignedUrl.mock.calls[0];
       // S3 signs each HTTP method separately; a GET-signed URL would be

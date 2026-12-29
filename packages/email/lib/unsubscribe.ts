@@ -1,7 +1,10 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 
+// Without a secret the links in a mail do not work, but nobody can forge them.
 const UNSUBSCRIBE_SECRET =
-  process.env.UNSUBSCRIBE_SECRET || process.env.AUTH_SECRET || 'fallback-secret';
+  process.env.UNSUBSCRIBE_SECRET ||
+  process.env.AUTH_SECRET ||
+  randomBytes(32).toString('hex');
 
 /**
  * Get the base URL for unsubscribe links based on environment
