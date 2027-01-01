@@ -34,10 +34,18 @@ if __name__ == '__main__':
         if any(part in {'ee', '(ee)', 'node_modules'} or part.startswith('.env') for part in Path(path).parts):
             raise ValueError('Unexpected supplier scope: '+path)
         data = blob(repository, entry)
+        item = {'path': path, 'sha256': hashlib.sha256(data).hexdigest(), 'gitBlob': entry['sha']}
+        if path == 'packages/embeds/react/package.json':
+            if data.count(b'"vite": "5.2.9"') != 1:
+                raise ValueError('Review the Dub Vite patch against this revision')
+            data = data.replace(b'"vite": "5.2.9"', b'"vite": "6.4.6"')
+            item['upstreamSha256'] = item['sha256']
+            item['sha256'] = hashlib.sha256(data).hexdigest()
+            item['patch'] = 'Vite 6.4.6 (GHSA-p4f5-76q4-ffq7)'
         target = destination / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-        evidence['files'].append({'path': path, 'sha256': hashlib.sha256(data).hexdigest(), 'gitBlob': entry['sha']})
+        evidence['files'].append(item)
     license_text = (destination / 'LICENSE.md').read_text()
     if 'Content outside of the above mentioned directories' not in license_text or 'GNU AFFERO GENERAL PUBLIC LICENSE' not in license_text:
         raise ValueError('Unexpected supplier license scope')

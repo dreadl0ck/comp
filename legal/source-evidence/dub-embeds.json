@@ -70,8 +70,10 @@
     },
     {
       "path": "packages/embeds/react/package.json",
-      "sha256": "860815eadabba47cd170c4dafcbb41a05df2a368397d7548365845cc3248e0a1",
-      "gitBlob": "5634ee40f059637f4662b7daffadccd90c38db58"
+      "sha256": "e7d1c6faa741f9aeec948c989b3a8b021513c87750bc5bf41bc20ed54ac31fea",
+      "gitBlob": "5634ee40f059637f4662b7daffadccd90c38db58",
+      "upstreamSha256": "860815eadabba47cd170c4dafcbb41a05df2a368397d7548365845cc3248e0a1",
+      "patch": "Vite 6.4.6 (GHSA-p4f5-76q4-ffq7)"
     },
     {
       "path": "packages/embeds/react/postcss.config.js",
